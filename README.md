@@ -1,19 +1,17 @@
 # Goose WA
 
 A WhatsApp Web client library written in [Goose](https://goose-lang.dev),
-implementing the WhatsApp multi-device protocol from scratch: binary node
-codec, Noise handshake, pairing, Signal end-to-end encryption for direct
-messages, sender-key encryption for group messages, and encrypted media
-upload/download (image, sticker, audio, document, and video).
+implementing the WhatsApp multi-device protocol from scratch: binary node codec,
+Noise handshake, pairing, Signal end-to-end encryption for direct messages,
+sender-key encryption for group messages, and encrypted media upload/download
+(image, sticker, audio, document, and video).
 
-> **Status: alpha.** The protocol core works end to end against
-> `web.whatsapp.com` (pairing, reconnect login, direct text messages, and
-> group text and media messages), but the API is still low-level and
-> blocking: the
-> caller drives the connection loop, like the programs in `examples/`.
-> The high-level `WaClient` facade in `client/` wraps connect/pairing,
-> send, media, group, presence, and receive so callers do not have to
-> thread transport/session/store through every call. Expect breaking
+> **Status: alpha.** The protocol core works end to end against `web.whatsapp.com` (pairing,
+> reconnect login, direct text messages, and group text and media messages), but
+> the API is still low-level and blocking: the caller drives the connection
+> loop, like the programs in `examples/`. The high-level `WaClient` facade in `client/` wraps
+> connect/pairing, send, media, group, presence, and receive so callers do not
+> have to thread transport/session/store through every call. Expect breaking
 > changes.
 
 ## Contents
@@ -42,52 +40,54 @@ upload/download (image, sticker, audio, document, and video).
 
 ## Features and status
 
-| Area | Status |
+| Area | Verification |
 | --- | --- |
-| Binary node/string codec (dictionary v3, all 235 single-byte and 1024 double-byte tokens) | Implemented, unit-tested |
-| JIDs: user, LID, group, broadcast, newsletter, hosted, AD (agent/device) forms | Implemented, unit-tested |
-| WebSocket transport over TLS, HTTP CONNECT proxy via `https_proxy` | Implemented, live-verified |
-| Noise_XX_25519_AESGCM_SHA256 handshake with server certificate verification | Implemented, live-verified |
-| Phone-number pairing code, pair-success confirmation, reconnect login (incl. 515 stream-error reconnect) | Implemented, live-verified |
-| QR pairing (pair-device refs, QR payload, ref rotation), pairing wait loop, logout (remove-companion-device) | Implemented, unit-tested; QR scan and logout not yet live-verified |
-| Store management: session/prekey/sender-key/LID-cache CRUD, stats, checksummed identity+store backup and restore | Implemented, unit-tested |
-| Prekey count/upload, prekey bundle fetch | Implemented, live-verified |
-| USync: LID resolution and device lists | Implemented, live-verified |
-| Automatic LID to phone-number mapping (message alternates, group metadata, USync), persistent cache, `sender_pn` on incoming messages | Implemented, unit-tested and live-verified |
-| Direct text messages: Signal sessions (X3DH + double ratchet), skipped message keys, out-of-order delivery | Implemented, unit-tested and live-verified |
-| Privacy tokens (`tctoken`), stanza acks, delivery receipts, retry receipts | Implemented, live-verified |
-| Group info and joined-group list (`w:g2`) | Implemented, live-verified |
-| Group text messages: sender-key distribution, `skmsg` encrypt/decrypt, skipped keys, participant list hash | Implemented, unit-tested (incl. cross-checked against libsignal) and live-verified |
-| Image media: encrypted upload, DM and group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified |
-| Sticker media: WebP upload, DM and group send, incoming parse, download/decrypt, EXIF pack/author metadata | Implemented, unit-tested and live-verified (DM) |
-| Audio media: Ogg/MP3/WAV/MP4/FLAC upload, audio and voice-note (PTT) DM/group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM voice note) |
-| Document media: encrypted upload, DM and group send with file name/mimetype/caption, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM and group) |
-| Video media: MP4/MOV/WebM/MKV/AVI/3GP/OGV upload, DM and group send with caption, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM and group) |
-| Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
-| Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
-| High-level `WaClient` facade: connect, pairing, send, media, group, presence/typing, event receive | Implemented, unit-tested and live-verified (connect, presence, joined groups) |
-| Typed data model: chat, media, group participant/role, presence, receipt, and event kinds with name/parse helpers | Implemented, unit-tested |
-| Library config and version: `config.goose` defaults (identity/store paths, host, timeouts, prekey counts, client flags), normalize/validate helpers | Implemented, unit-tested |
-| Typed errors and logger: `errors.goose` `WaError`/`ErrorKind` with message classification and retryable check, `logger.goose` leveled logger (off by default) wired into `WaClient` errors and `Config.log_level` | Implemented, unit-tested |
-| Polls, edits, revokes | Not implemented |
-| Group management (create/join/leave/promote/remove, invite links) | Not implemented |
-| Broadcast lists, status, newsletters/channels, communities | Not implemented |
-| History sync, app state sync, contacts/profile, blocklist, presence subscription | Not implemented |
-| Calls | Not implemented |
+| Binary node/string codec (dictionary v3, all 235 single-byte and 1024 double-byte tokens) | Unit-tested |
+| JIDs: user, LID, group, broadcast, newsletter, hosted, AD (agent/device) forms | Unit-tested |
+| WebSocket transport over TLS, HTTP CONNECT proxy via `https_proxy` | Live-verified |
+| Noise_XX_25519_AESGCM_SHA256 handshake with server certificate verification | Live-verified |
+| Phone-number pairing code, pair-success confirmation, reconnect login (incl. 515 stream-error reconnect) | Live-verified |
+| QR pairing (pair-device refs, QR payload, ref rotation), pairing wait loop, logout (remove-companion-device) | Unit-tested; QR scan and logout not yet live-verified |
+| Store management: session/prekey/sender-key/LID-cache CRUD, stats, checksummed identity+store backup and restore | Unit-tested |
+| Prekey count/upload, prekey bundle fetch | Live-verified |
+| USync: LID resolution and device lists | Live-verified |
+| Automatic LID to phone-number mapping (message alternates, group metadata, USync), persistent cache, `sender_pn` on incoming messages | Unit-tested, live-verified |
+| Direct text messages: Signal sessions (X3DH + double ratchet), skipped message keys, out-of-order delivery | Unit-tested, live-verified |
+| Privacy tokens (`tctoken`), stanza acks, delivery receipts, retry receipts | Live-verified |
+| Group info and joined-group list (`w:g2`) | Live-verified |
+| Group text messages: sender-key distribution, `skmsg` encrypt/decrypt, skipped keys, participant list hash | Unit-tested (incl. cross-checked against libsignal) and live-verified |
+| Image media: encrypted upload, DM and group send, incoming parse, download/decrypt | Unit-tested, live-verified |
+| Sticker media: WebP upload, DM and group send, incoming parse, download/decrypt, EXIF pack/author metadata | Unit-tested, live-verified (DM) |
+| Audio media: Ogg/MP3/WAV/MP4/FLAC upload, audio and voice-note (PTT) DM/group send, incoming parse, download/decrypt | Unit-tested, live-verified (DM voice note) |
+| Document media: encrypted upload, DM and group send with file name/mimetype/caption, incoming parse, download/decrypt | Unit-tested, live-verified (DM and group) |
+| Video media: MP4/MOV/WebM/MKV/AVI/3GP/OGV upload, DM and group send with caption, incoming parse, download/decrypt | Unit-tested, live-verified (DM and group) |
+| Quoted replies (context info) and reactions: DM and group send, incoming parse | Unit-tested, live-verified (DM) |
+| Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Unit-tested, live-verified (DM and group send) |
+| High-level `WaClient` facade: connect, pairing, send, media, group, presence/typing, event receive | Unit-tested, live-verified (connect, presence, joined groups) |
+| Typed data model: chat, media, group participant/role, presence, receipt, and event kinds with name/parse helpers | Unit-tested |
+| Library config and version: `config.goose` defaults (identity/store paths, host, timeouts, prekey counts, client flags), normalize/validate helpers | Unit-tested |
+| Typed errors and logger: `errors.goose` `WaError`/`ErrorKind` with message classification and retryable check, `logger.goose` leveled logger (off by default) wired into `WaClient` errors and `Config.log_level` | Unit-tested |
 
-"Live-verified" means the flow has been run against the real WhatsApp
-servers with a paired account; "unit-tested" means covered by the tests in
-`test/` without a network connection.
+Not implemented yet:
+
+- Polls, edits, revokes.
+- Group management (create/join/leave/promote/remove, invite links).
+- Broadcast lists, status, newsletters/channels, communities.
+- History sync, app state sync, contacts/profile, blocklist, presence
+  subscription.
+- Calls.
+
+"Live-verified" means the flow has been run against the real WhatsApp servers
+with a paired account; "unit-tested" means covered by the tests in `test/` without a
+network connection.
 
 ## Requirements
 
-- The **Goose compiler** (developed against `goose-v2026.6`). The examples
-  below assume a `goose` binary on your `PATH`; substitute the full path
-  to your compiler if needed.
+- The **Goose compiler** (developed against `goose-v2026.6`). The examples below assume a
+  `goose` binary on your `PATH`; substitute the full path to your compiler if needed.
 - Native libraries, bound through Goose `extern` blocks:
   - **libsodium** (`libsodium.so.23`) for Curve25519/Ed25519 and hashes
-  - **OpenSSL** (`libssl` / `libcrypto`) for TLS, AES-GCM/CTR/CBC,
-    PBKDF2, and bignums
+  - **OpenSSL** (`libssl` / `libcrypto`) for TLS, AES-GCM/CTR/CBC, PBKDF2, and bignums
   - **zlib** (`libz`) for compressed binary nodes
 - A WhatsApp account you can pair as a companion device.
 
@@ -95,59 +95,60 @@ The library is developed and tested on Linux x86-64.
 
 ## Install
 
-There is no package registry entry yet; clone
-`https://github.com/jochris/goose-wa.git` and use the repository
-directly. Import it from a Goose program by relative path, for example
-`import goose_wa from "../goose-wa/";` from a sibling directory.
-Programs inside this repository (see `examples/`) import it as
-`import goose_wa from "../";`. Everything public lives in the single
-`goose_wa` namespace.
+There is no package registry entry yet; clone `https://github.com/jochris/goose-wa.git` and use the repository
+directly. Import it from a Goose program by relative path, for example `import goose_wa from "../goose-wa/";` from
+a sibling directory. Programs inside this repository (see `examples/`) import it as `import goose_wa from "../";`.
+Everything public lives in the single `goose_wa` namespace.
 
 ## Quickstart
 
-Each step below is a runnable program in `examples/`; the identity
-file defaults to `goose-wa-device.bin` and the signal store lives next
-to it as `goose-wa-device.bin.signal.bin`.
+Each step below is a runnable program in `examples/`; the identity file defaults to `goose-wa-device.bin`
+and the signal store lives next to it as `goose-wa-device.bin.signal.bin`.
 
-1. **Pair your account.** Pairing uses a phone-number pairing code or a
-   QR payload: the program prints an 8-character code to enter under
-   **WhatsApp → Settings → Linked devices → Link a device → Link with
-   phone number instead**, or with `--qr` prints the QR payload string
-   to render as a QR code and scan from **Linked devices → Link a
-   device**, rotating to the next server ref every 20 seconds until
-   pair-success, then reconnects and logs in with the stored identity.
-   Running it again just logs in as long as the identity file still
+1. **Pair your account.** Pairing uses a phone-number pairing code or a QR
+   payload: the program prints an 8-character code to enter under **WhatsApp →
+   Settings → Linked devices → Link a device → Link with phone number instead**,
+   or with `--qr` prints the QR payload string to render as a QR code and scan from
+   **Linked devices → Link a device**, rotating to the next server ref every 20
+   seconds until pair-success, then reconnects and logs in with the stored
+   identity. Running it again just logs in as long as the identity file still
    holds a paired JID.
-   Example: `goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin` or `goose run examples/pair.goose -- --qr goose-wa-device.bin` (implementation: `pair_phone` at `pairing/code.goose` line 83, `wa_client_pair_qr` at `client/pairing.goose` line 5, `noise_connect` at `protocol/transport/noise.goose` line 274)
-2. **Send and receive a direct message.** Sends one text message to a
-   phone number, then waits for receipts and a reply, decrypting and
-   printing incoming messages; `--dry-run` only logs in, checks prekeys
-   and the recipient device list, and listens.
-   Example: `goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180` (implementation: `send_text_message` at `protocol/message/message_send.goose` line 119, `handle_incoming_message` at `protocol/message/message_receive.goose` line 262)
-3. **Groups: list, send, listen.** Lists joined groups (`--list`),
-   sends one test text message to a group (`--send <group-jid>`), or
-   just listens, decrypting direct and group messages.
-   Example: `goose run examples/group.goose -- goose-wa-device.bin 180 --list` (implementation: `get_joined_groups` at `protocol/group/group_message.goose` line 109, `send_group_text_message` at line 297)
-4. **Media: image, sticker, audio, document, video.** Sends a
-   JPEG/PNG/GIF image, a WebP sticker, an audio/voice note, a document,
-   or a video to a DM or group, then listens and downloads incoming
-   media to `/tmp`. `--only-me` targets the joined group whose subject
-   is exactly "Only Me"; document and video modes take an optional
-   caption after the file path.
-   Example: `goose run examples/media.goose -- goose-wa-device.bin 60 --only-me photo.jpg "halo gambar"` (implementation: `send_image_message` at `protocol/media/dm_media.goose` line 61, `send_sticker_message` at `protocol/media/sticker_audio_send.goose` line 367, `send_audio_message` at line 422, `send_document_message` at `protocol/media/document_video_send.goose` line 6, `send_video_message` at line 65)
-5. **Quoted reply, reaction, sticker metadata.** Sends a text, a quoted
-   reply to it, a reaction to it, and a sticker carrying EXIF
-   pack/author metadata, in a DM (`--dm`) or group (`--only-me` /
-   `--send`).
-   Example: `goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 --dm 6281234567890 sticker.webp` (implementation: `send_quoted_text_message` at `protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at line 207, `send_sticker_message_with_metadata` at `protocol/media/sticker_metadata.goose` line 263)
-6. **High-level client facade.** Connects with a paired identity,
-   announces presence, lists joined groups, and reads one event, all
-   through `WaClient` without touching transport/session/store.
-   Example: `goose run examples/client.goose -- goose-wa-device.bin` (implementation: `new_wa_client` at `client/client.goose` line 68, `wa_client_connect` at `client/connect.goose` line 62, `wa_client_next_event` at `client/receive.goose` line 168)
-7. **Interactive buttons and list.** Sends a native-flow card with a
-   quick-reply button and a single select list, then listens and
-   prints clicks.
-   Example: `goose run examples/interactive.goose -- goose-wa-device.bin 60 --dm 6281234567890` (implementation: `quick_reply_button` at `protocol/message/interactive.goose` line 37, `single_select_button` at line 64, `send_interactive_message` at line 208)
+   - Example: `goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin` or `goose run examples/pair.goose -- --qr goose-wa-device.bin`
+   - Implementation: `pair_phone` at `pairing/code.goose` line 83, `wa_client_pair_qr` at `client/pairing.goose` line 5, `noise_connect` at `protocol/transport/noise.goose` line 274.
+2. **Send and receive a direct message.** Sends one text message to a phone
+   number, then waits for receipts and a reply, decrypting and printing incoming
+   messages; `--dry-run` only logs in, checks prekeys and the recipient device list, and
+   listens.
+   - Example: `goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180`
+   - Implementation: `send_text_message` at `protocol/message/message_send.goose` line 119, `handle_incoming_message` at `protocol/message/message_receive.goose` line 262.
+3. **Groups: list, send, listen.** Lists joined groups (`--list`), sends one test
+   text message to a group (`--send <group-jid>`), or just listens, decrypting direct and group
+   messages.
+   - Example: `goose run examples/group.goose -- goose-wa-device.bin 180 --list`
+   - Implementation: `get_joined_groups` at `protocol/group/group_message.goose` line 109, `send_group_text_message` at line 297.
+4. **Media: image, sticker, audio, document, video.** Sends a JPEG/PNG/GIF
+   image, a WebP sticker, an audio/voice note, a document, or a video to a DM or
+   group, then listens and downloads incoming media to `/tmp`. `--only-me` targets the
+   joined group whose subject is exactly "Only Me"; document and video modes
+   take an optional caption after the file path.
+   - Example: `goose run examples/media.goose -- goose-wa-device.bin 60 --only-me photo.jpg "halo gambar"`
+   - Implementation: `send_image_message` at `protocol/media/dm_media.goose` line 61, `send_sticker_message` at `protocol/media/sticker_audio_send.goose` line 393, `send_audio_message` at line 448,
+     `send_document_message` at `protocol/media/document_video_send.goose` line 6, `send_video_message` at line 65.
+5. **Quoted reply, reaction, sticker metadata.** Sends a text, a quoted reply to
+   it, a reaction to it, and a sticker carrying EXIF pack/author metadata, in a
+   DM (`--dm`) or group (`--only-me` / `--send`).
+   - Example: `goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 --dm 6281234567890 sticker.webp`
+   - Implementation: `send_quoted_text_message` at `protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at line 207, `send_sticker_message_with_metadata` at `protocol/media/sticker_metadata.goose` line 263.
+6. **High-level client facade.** Connects with a paired identity, announces
+   presence, lists joined groups, and reads one event, all through `WaClient` without
+   touching transport/session/store.
+   - Example: `goose run examples/client.goose -- goose-wa-device.bin`
+   - Implementation: `new_wa_client` at `client/client.goose` line 68, `wa_client_connect` at `client/connect.goose` line 62, `wa_client_next_event` at `client/receive.goose` line
+     168.
+7. **Interactive buttons and list.** Sends a native-flow card with a quick-reply
+   button and a single select list, then listens and prints clicks.
+   - Example: `goose run examples/interactive.goose -- goose-wa-device.bin 60 --dm 6281234567890`
+   - Implementation: `quick_reply_button` at `protocol/message/interactive.goose` line 37, `single_select_button` at line 64, `send_interactive_message` at line 208.
 
 ## Concepts
 
@@ -155,449 +156,354 @@ to it as `goose-wa-device.bin.signal.bin`.
 
 Two files hold all persistent state, and both are credentials:
 
-- **Device identity** (`goose-wa-device.bin` in the examples): noise,
-  identity, and signed-prekey key pairs, registration id, the assigned
-  JID user and device id, the account LID, and the account identity
-  blob. Created by `load_or_create_device_identity`, updated after
-  pairing and login.
-- **Signal store** (`<identity-file>.signal.bin`): Signal sessions,
-  one-time prekeys, privacy tokens, and group sender keys, in a flat
-  binary format (currently version 3; version 1 and 2 files still load
-  and are upgraded on the next save). Managed with
-  `load_or_create_signal_store` / `save_signal_store`, inspected and
-  pruned through the `store_*` helpers in `store/session.goose`,
-  `store/prekey.goose`, `store/sender_key.goose`, and
-  `store/lid_cache.goose`, and backed up together with the identity as
-  one checksummed file through `store/backup.goose`
-  (`store_backup_bytes` at line 25). A backup file is a full credential,
-  exactly like the two files it bundles.
+- **Device identity** (`goose-wa-device.bin` in the examples): noise, identity, and signed-prekey
+  key pairs, registration id, the assigned JID user and device id, the account
+  LID, and the account identity blob. Created by `load_or_create_device_identity`, updated after pairing and
+  login.
+- **Signal store** (`<identity-file>.signal.bin`): Signal sessions, one-time prekeys, privacy tokens, and
+  group sender keys, in a flat binary format (currently version 3; version 1 and
+  2 files still load and are upgraded on the next save). Managed with `load_or_create_signal_store` / `save_signal_store`,
+  inspected and pruned through the `store_*` helpers in `store/session.goose`, `store/prekey.goose`, `store/sender_key.goose`, and `store/lid_cache.goose`, and
+  backed up together with the identity as one checksummed file through `store/backup.goose` (`store_backup_bytes`
+  at line 25). A backup file is a full credential, exactly like the two files it
+  bundles.
 
-Keep both files private and out of version control (the repository's
-`.gitignore` already ignores `*.bin`). Anyone holding them can impersonate
-the linked device. Deleting them means pairing again from scratch.
+Keep both files private and out of version control (the repository's `.gitignore` already
+ignores `*.bin`). Anyone holding them can impersonate the linked device. Deleting
+them means pairing again from scratch.
 
-The store is saved before a message stanza goes out and after every
-decrypted incoming message, so ratchet and sender-key counters survive a
-crash. If you embed the library, follow the same rule: persist the store
-whenever a send or receive function has run.
+The store is saved before a message stanza goes out and after every decrypted
+incoming message, so ratchet and sender-key counters survive a crash. If you
+embed the library, follow the same rule: persist the store whenever a send or
+receive function has run.
 
 ### JIDs
 
-`JID` is `{ user, raw_agent, device, integrator, server }`. Servers in
-use include `s.whatsapp.net` (phone-number users), `lid` (hidden/LID
-users), `g.us` (groups), `broadcast`, `newsletter`, and the hosted
-variants. Helpers: `new_user_jid`, `new_jid`, `new_group_jid`,
-`new_ad_jid`, `parse_jid`, `jid_string`, `ad_string`, `to_non_ad`,
-`with_device`, `actual_agent`, `signal_address_user`.
+`JID` is `{ user, raw_agent, device, integrator, server }`. Servers in use include `s.whatsapp.net` (phone-number users), `lid` (hidden/LID
+users), `g.us` (groups), `broadcast`, `newsletter`, and the hosted variants. Helpers: `new_user_jid`, `new_jid`, `new_group_jid`,
+`new_ad_jid`, `parse_jid`, `jid_string`, `ad_string`, `to_non_ad`, `with_device`, `actual_agent`, `signal_address_user`.
 
-WhatsApp increasingly addresses users by LID instead of phone number.
-The send paths resolve LIDs over USync and encrypt to LID Signal
-addresses when known; the receive path maps a phone-number sender to its
-`sender_lid` / `participant_lid` alternate for decryption. Group
-participants are listed by the server in the group's addressing mode
-(`pn` or `lid`), with the alternate identity attached to each
+WhatsApp increasingly addresses users by LID instead of phone number. The send
+paths resolve LIDs over USync and encrypt to LID Signal addresses when known;
+the receive path maps a phone-number sender to its `sender_lid` / `participant_lid` alternate for
+decryption. Group participants are listed by the server in the group's
+addressing mode (`pn` or `lid`), with the alternate identity attached to each
 participant.
 
-LID to phone-number conversion is built in, no user code needed. The
-library learns LID/PN pairs automatically from incoming message
-alternates (`sender_lid` / `sender_pn`, `participant_lid` /
-`participant_pn`, `recipient_lid` / `recipient_pn`), from group
-metadata (`phone_number` / `lid` on each participant, harvested on
-every group send), and from USync results, then persists them in the
-signal store (format v3; v1/v2 files still load). Incoming messages
-carry the resolved `sender_pn` (and `sender_lid`) next to the wire
-`sender`, and `resolve_lid_to_pn(store, jid)` /
-`resolve_pn_to_lid(store, jid)` convert any JID from the cache
-(implementation: `resolve_lid_to_pn` at `protocol/identity/lid_pn.goose`
-line 42).
+LID to phone-number conversion is built in, no user code needed. The library
+learns LID/PN pairs automatically from incoming message alternates (`sender_lid` / `sender_pn`,
+`participant_lid` / `participant_pn`, `recipient_lid` / `recipient_pn`), from group metadata (`phone_number` / `lid` on each participant,
+harvested on every group send), and from USync results, then persists them in
+the signal store (format v3; v1/v2 files still load). Incoming messages carry
+the resolved `sender_pn` (and `sender_lid`) next to the wire `sender`, and `resolve_lid_to_pn(store, jid)` / `resolve_pn_to_lid(store, jid)` convert any
+JID from the cache (implementation: `resolve_lid_to_pn` at `protocol/identity/lid_pn.goose` line 42).
 
 ### Connection model
 
-There is no background thread and no event loop inside the library. A
-program owns a `Transport`, a `NoiseSession`, and a `PendingNodes` queue,
-connects with `noise_connect`, then repeatedly calls `next_node` and
-dispatches on the node tag (`next_node` at `protocol/transport/request.goose`
-line 83). IQ helpers (`send_iq_and_wait`) queue unrelated
-stanzas into `PendingNodes` instead of dropping them; drain that queue
-through the same dispatch after each request so messages that arrived
-mid-request are still decrypted and receipted.
+There is no background thread and no event loop inside the library. A program
+owns a `Transport`, a `NoiseSession`, and a `PendingNodes` queue, connects with `noise_connect`, then repeatedly calls `next_node`
+and dispatches on the node tag (`next_node` at `protocol/transport/request.goose` line 83). IQ helpers (`send_iq_and_wait`) queue
+unrelated stanzas into `PendingNodes` instead of dropping them; drain that queue through
+the same dispatch after each request so messages that arrived mid-request are
+still decrypted and receipted.
 
 ## Pairing and reconnect
 
-`noise_connect(transport, session, device)` opens the WebSocket, runs the
-Noise handshake, verifies the server certificate, and sends either a
-registration payload (identity has no JID yet) or a login payload
-(identity already paired). What happens next is driven by incoming nodes:
+`noise_connect(transport, session, device)` opens the WebSocket, runs the Noise handshake, verifies the server
+certificate, and sends either a registration payload (identity has no JID yet)
+or a login payload (identity already paired). What happens next is driven by
+incoming nodes:
 
-1. **Pairing** (registration only), two ways. Phone code: call
-   `pair_phone(transport, session, device, pairing, phone, true, "Chrome (Linux)")`
-   to request a pairing code and show the code to the user. QR: the
-   server sends a `pair-device` IQ carrying several `ref` children;
-   `pair_qr_capture` stores them and `pair_qr_current` builds the QR
-   payload (`ref`, base64 noise public key, base64 identity public
-   key, base64 ADV secret, comma-joined) to render and scan. Refs
-   expire quickly, so rotate with `pair_qr_advance` on a timer (the
-   example uses 20 seconds) and re-render; a fresh `pair-device` IQ
-   replaces the ref set. Either way, drive the wait with
-   `wait_for_pairing(transport, session, device, pairing, qr, timeout_ms)`,
-   which answers pings, acks `pair-device`, sends `companion_finish`
-   for code-pair notifications, and returns `PairWaitStatus`
-   (`QrRefreshed`, `TimedOut`, `Paired`, `Failed`, or `StreamEnded`) so
-   the caller can re-render the QR between calls. The `pair-success`
-   IQ goes to `handle_pair_success`, which verifies the device-identity
-   HMAC and account signature, sends `pair-device-sign`, and records
-   the assigned JID/device id in the identity (persist it with
-   `save_device_identity`). The server then closes the socket;
-   reconnect and log in. Through the facade this is
-   `wa_client_pair(client, phone)` or `wa_client_pair_qr(client)`,
-   then `wa_client_wait_pairing_timeout(client, timeout_ms)` (or the
-   blocking `wa_client_wait_pairing(client)`), which saves the
-   identity and reconnects into login on pair-success.
-   **Logout**: `send_logout` (facade: `wa_client_logout(client)`)
-   sends the `remove-companion-device` IQ for the own device; the
-   facade then clears the pairing from the identity (fresh ADV secret,
-   no JID/LID/account identity), wipes sessions, prekeys, sender keys,
-   privacy tokens, and LID mappings from the store, and saves both
-   files, so the next connect pairs from scratch.
-2. **Login**: a `success` node means logged in (it also carries the
-   account LID, which the examples persist). A `stream:error` with code
-   `515` means "reconnect now" — close, reconnect, log in again. A
-   `failure` node means the identity is no longer accepted (for example
-   the device was unlinked); pairing again is required.
-3. **Post-login**, in the order WhatsApp Web does it: check the server
-   prekey count (`get_server_prekey_count`) and top up when low
-   (`upload_prekeys`), send the active IQ (`send_active`), and announce
+1. **Pairing** (registration only), two ways. Phone code: call `pair_phone(transport, session, device, pairing, phone, true, "Chrome (Linux)")` to request a
+   pairing code and show the code to the user. QR: the server sends a `pair-device` IQ
+   carrying several `ref` children; `pair_qr_capture` stores them and `pair_qr_current` builds the QR payload
+   (`ref`, base64 noise public key, base64 identity public key, base64 ADV secret,
+   comma-joined) to render and scan. Refs expire quickly, so rotate with `pair_qr_advance` on
+   a timer (the example uses 20 seconds) and re-render; a fresh `pair-device` IQ replaces
+   the ref set. Either way, drive the wait with `wait_for_pairing(transport, session, device, pairing, qr, timeout_ms)`, which answers pings, acks
+   `pair-device`, sends `companion_finish` for code-pair notifications, and returns `PairWaitStatus` (`QrRefreshed`, `TimedOut`,
+   `Paired`, `Failed`, or `StreamEnded`) so the caller can re-render the QR between calls. The
+   `pair-success` IQ goes to `handle_pair_success`, which verifies the device-identity HMAC and account
+   signature, sends `pair-device-sign`, and records the assigned JID/device id in the identity
+   (persist it with `save_device_identity`). The server then closes the socket; reconnect and log
+   in. Through the facade this is `wa_client_pair(client, phone)` or `wa_client_pair_qr(client)`, then `wa_client_wait_pairing_timeout(client, timeout_ms)` (or the blocking
+   `wa_client_wait_pairing(client)`), which saves the identity and reconnects into login on pair-success.
+   **Logout**: `send_logout` (facade: `wa_client_logout(client)`) sends the `remove-companion-device` IQ for the own device; the
+   facade then clears the pairing from the identity (fresh ADV secret, no
+   JID/LID/account identity), wipes sessions, prekeys, sender keys, privacy
+   tokens, and LID mappings from the store, and saves both files, so the next
+   connect pairs from scratch.
+2. **Login**: a `success` node means logged in (it also carries the account LID, which
+   the examples persist). A `stream:error` with code `515` means "reconnect now" — close,
+   reconnect, log in again. A `failure` node means the identity is no longer accepted
+   (for example the device was unlinked); pairing again is required.
+3. **Post-login**, in the order WhatsApp Web does it: check the server prekey
+   count (`get_server_prekey_count`) and top up when low (`upload_prekeys`), send the active IQ (`send_active`), and announce
    presence (`send_presence_available`).
-4. **While connected**: answer `iq` pings (`is_ping` / `answer_ping`),
-   ack `pair-device` IQs (`ack_pair_device`), store privacy tokens from
-   notifications (`handle_privacy_token_notification`), and hand
-   `message` nodes to `handle_incoming_message`.
+4. **While connected**: answer `iq` pings (`is_ping` / `answer_ping`), ack `pair-device` IQs (`ack_pair_device`), store
+   privacy tokens from notifications (`handle_privacy_token_notification`), and hand `message` nodes to `handle_incoming_message`.
 
-Implementation: `pair_phone` at `pairing/code.goose` line 83,
-`handle_pair_success` at line 275, `pair_qr_payload` at
-`pairing/qr.goose` line 15, `wait_for_pairing` at `pairing/wait.goose`
-line 52, `send_logout` at `pairing/logout.goose` line 17, and
-`noise_connect` at `protocol/transport/noise.goose` line 274.
+Implementation: `pair_phone` at `pairing/code.goose` line 83, `handle_pair_success` at line 275, `pair_qr_payload` at `pairing/qr.goose` line 15, `wait_for_pairing` at
+`pairing/wait.goose` line 52, `send_logout` at `pairing/logout.goose` line 17, and `noise_connect` at `protocol/transport/noise.goose` line 274.
 
 ## Direct messages
 
 ### Sending
 
-Implementation: `send_text_message` at `protocol/message/message_send.goose`
-line 119 sends one DM and waits for receipts and a reply. It resolves
-the recipient's LID, lists
-recipient and own devices over USync, fetches prekey bundles for
-devices without a session,
-encrypts per device (`pkmsg` for a fresh session, `msg` afterwards,
-including device-sent copies to your own other devices), attaches the
-device identity and privacy token when needed, saves the store, sends one
-message stanza, and waits for the server ack. `ack_error == 0` means the
-server accepted the message; delivery/read receipts arrive later as
+Implementation: `send_text_message` at `protocol/message/message_send.goose` line 119 sends one DM and waits for receipts and a
+reply. It resolves the recipient's LID, lists recipient and own devices over
+USync, fetches prekey bundles for devices without a session, encrypts per device
+(`pkmsg` for a fresh session, `msg` afterwards, including device-sent copies to your
+own other devices), attaches the device identity and privacy token when needed,
+saves the store, sends one message stanza, and waits for the server ack. `ack_error == 0`
+means the server accepted the message; delivery/read receipts arrive later as
 `receipt` nodes in the receive loop.
 
 ### Receiving
 
-Hand every `message` node to `handle_incoming_message`. It decrypts
-`pkmsg`/`msg` enc nodes (creating the session from a prekey message when
-needed, consuming the one-time prekey), unpads, extracts text, saves the
-store, and sends the delivery receipt. It returns an `IncomingText`
-with fields `id`, `chat` (the group JID for group messages), `sender`
-(the participant for group messages), `timestamp`, `push_name`,
-`enc_type` (`"pkmsg"`, `"msg"`, or `"skmsg"`), `sender_pn` /
-`sender_lid` (the sender resolved through the automatic LID/PN
-cache, empty when unknown), `is_from_me`,
-`is_group`, `decrypted`, `has_image` / `image`, `has_sticker` /
-`sticker`, `has_audio` / `audio`, `has_document` / `document`,
-`has_video` / `video`, `has_quote` / `quoted`,
-`has_reaction` / `reaction`, `interactive_response` (the parsed
-button/list click), and `text` (the text, or the image/document/video caption).
+Hand every `message` node to `handle_incoming_message`. It decrypts `pkmsg`/`msg` enc nodes (creating the session
+from a prekey message when needed, consuming the one-time prekey), unpads,
+extracts text, saves the store, and sends the delivery receipt. It returns an
+`IncomingText` with fields `id`, `chat` (the group JID for group messages), `sender` (the
+participant for group messages), `timestamp`, `push_name`, `enc_type` (`"pkmsg"`, `"msg"`, or `"skmsg"`), `sender_pn` /
+`sender_lid` (the sender resolved through the automatic LID/PN cache, empty when
+unknown), `is_from_me`, `is_group`, `decrypted`, `has_image` / `image`, `has_sticker` / `sticker`, `has_audio` / `audio`, `has_document` / `document`,
+`has_video` / `video`, `has_quote` / `quoted`, `has_reaction` / `reaction`, `interactive_response` (the parsed button/list click), and
+`text` (the text, or the image/document/video caption).
 
-Text extraction covers conversation text, extended text, device-sent
-wrappers, and the ephemeral/view-once wrappers. Image messages set
-`has_image`, fill `image` (URL, direct path, mimetype, caption, media
-key, file hashes, length, dimensions), and copy the caption into
-`text`. Sticker and audio messages set `has_sticker` / `has_audio` and
-fill `sticker` / `audio` the same way. Document and video messages
-set `has_document` / `has_video` and fill `document` / `video` (URL,
-direct path, mimetype, caption, media key, hashes, length, plus file
-name/title/page count or duration/dimensions/GIF playback), copying
-the caption into `text`. Quoted replies set `has_quote`
-and fill `quoted` (stanza id, participant, remote JID, quoted text);
-reactions set `has_reaction` and fill `reaction` (target id/chat/
-participant, from-me flag, emoji text, sender timestamp). Other message
-types decrypt successfully but yield empty `text` for now.
+Text extraction covers conversation text, extended text, device-sent wrappers,
+and the ephemeral/view-once wrappers. Image messages set `has_image`, fill `image` (URL,
+direct path, mimetype, caption, media key, file hashes, length, dimensions), and
+copy the caption into `text`. Sticker and audio messages set `has_sticker` / `has_audio` and fill `sticker`
+/ `audio` the same way. Document and video messages set `has_document` / `has_video` and fill `document` /
+`video` (URL, direct path, mimetype, caption, media key, hashes, length, plus file
+name/title/page count or duration/dimensions/GIF playback), copying the caption
+into `text`. Quoted replies set `has_quote` and fill `quoted` (stanza id, participant, remote
+JID, quoted text); reactions set `has_reaction` and fill `reaction` (target id/chat/
+participant, from-me flag, emoji text, sender timestamp). Other message types
+decrypt successfully but yield empty `text` for now.
 
-If a recognized enc node cannot be decrypted, a retry receipt is sent
-(with our key bundle when a group sender key is missing or on later
-retries), so the sender resends the message with a fresh session /
-sender-key distribution. The resent copy arrives as a new message node
-with a `count` attribute and decrypts through the same path.
+If a recognized enc node cannot be decrypted, a retry receipt is sent (with our
+key bundle when a group sender key is missing or on later retries), so the
+sender resends the message with a fresh session / sender-key distribution. The
+resent copy arrives as a new message node with a `count` attribute and decrypts
+through the same path.
 
 ## Group messages
 
 ### Listing groups and group info
 
-`get_joined_groups` fills a list of `JoinedGroup` (`jid`, `subject`,
-`addressing_mode`, `participant_count`); `get_group_info` fills a
-`GroupInfo` (`jid`, `subject`, `addressing_mode`, `participants`,
-`alternates`). Implementation: `get_joined_groups` at
-`protocol/group/group_message.goose` line 109. `participants` are the member
-JIDs as the server lists
-them (phone number or LID, per the group's addressing mode);
-`alternates[i]` is the other
-identity of `participants[i]` when the server provides it.
+`get_joined_groups` fills a list of `JoinedGroup` (`jid`, `subject`, `addressing_mode`, `participant_count`); `get_group_info` fills a `GroupInfo` (`jid`, `subject`, `addressing_mode`,
+`participants`, `alternates`). Implementation: `get_joined_groups` at `protocol/group/group_message.goose` line 109. `participants` are the member JIDs as
+the server lists them (phone number or LID, per the group's addressing mode);
+`alternates[i]` is the other identity of `participants[i]` when the server provides it.
 
 ### Sending
 
-Implementation: `send_group_text_message` at
-`protocol/group/group_message.goose` line 297 sends one group text message
-and waits for the ack; `send_group_text_message_fresh` is
-the same send after recreating every participant Signal session from a
-fresh prekey bundle and rotating our
-sender key — the recovery move when a group message acks at the server
-but never appears on recipient devices.
+Implementation: `send_group_text_message` at `protocol/group/group_message.goose` line 297 sends one group text message and waits for
+the ack; `send_group_text_message_fresh` is the same send after recreating every participant Signal session
+from a fresh prekey bundle and rotating our sender key — the recovery move when
+a group message acks at the server but never appears on recipient devices.
 
 This mirrors WhatsApp's sender-key group encryption:
 
 1. Fetch group info (participants and addressing mode).
-2. List every participant's devices over USync (hosted devices and the
-   local device itself dropped, so neither appears in the participant
-   list or the `phash`).
-3. Make sure our sender key for the group exists, creating it (random key
-   id, chain key, and signing key pair) on first use. Our sender identity
-   is our LID device.
-4. Encrypt the **sender-key distribution message** to every participant
-   device over the normal one-to-one Signal sessions (`pkmsg`/`msg`
-   inside `<participants>`), fetching prekey bundles where needed.
-5. Encrypt the text once with the sender key and attach it as the `skmsg`
-   enc node, together with the participant list hash (`phash`) and, for
-   LID-addressed groups, `addressing_mode="lid"`.
+2. List every participant's devices over USync (hosted devices and the local
+   device itself dropped, so neither appears in the participant list or the
+   `phash`).
+3. Make sure our sender key for the group exists, creating it (random key id,
+   chain key, and signing key pair) on first use. Our sender identity is our LID
+   device.
+4. Encrypt the **sender-key distribution message** to every participant device
+   over the normal one-to-one Signal sessions (`pkmsg`/`msg` inside `<participants>`), fetching
+   prekey bundles where needed.
+5. Encrypt the text once with the sender key and attach it as the `skmsg` enc node,
+   together with the participant list hash (`phash`) and, for LID-addressed groups,
+   `addressing_mode="lid"`.
 6. Save the store, send, and wait for the server ack.
 
-When any distribution goes out as `pkmsg`, the stanza must also carry
-the `device-identity` node (the signed account identity captured at
-pair-success); recipient devices silently drop a `pkmsg` distribution
-without it — the server still acks, no retry receipt comes back, and
-the message never appears. Identity files paired before that identity
-was stored therefore fail group sends with a clear re-pair error
+When any distribution goes out as `pkmsg`, the stanza must also carry the `device-identity` node
+(the signed account identity captured at pair-success); recipient devices
+silently drop a `pkmsg` distribution without it — the server still acks, no retry
+receipt comes back, and the message never appears. Identity files paired before
+that identity was stored therefore fail group sends with a clear re-pair error
 instead of sending an invisible message.
 
-The reverse direction matters too: when a participant device cannot
-decrypt our `skmsg`, it answers with a retry receipt, and
-`handle_group_retry_receipt` resends the same message id directly
-Signal-encrypted to that device, carrying the conversation plus a
-fresh sender-key distribution (recreating the session from the
-receipt's key bundle, or from a fresh bundle at retry count 2 and
-above). The group example wires this up for the last message it sent,
-persisted next to the signal store so a restart can still answer.
+The reverse direction matters too: when a participant device cannot decrypt our
+`skmsg`, it answers with a retry receipt, and `handle_group_retry_receipt` resends the same message id
+directly Signal-encrypted to that device, carrying the conversation plus a fresh
+sender-key distribution (recreating the session from the receipt's key bundle,
+or from a fresh bundle at retry count 2 and above). The group example wires this
+up for the last message it sent, persisted next to the signal store so a restart
+can still answer.
 
 ### Receiving
 
-Group messages arrive through the same `handle_incoming_message` call.
-A group stanza may carry the distribution message in a direct
-`pkmsg`/`msg` enc node first and the `skmsg` enc node after it; both are
-processed in order, so a message from a sender whose key you have never
-seen decrypts in the same stanza that introduces the key. Senders do not
-necessarily include the distribution in every stanza, though: when an
-`skmsg` arrives without a known sender key, a retry receipt (with our
-key bundle) asks the sender to resend; the resend may carry the
-distribution plus a fresh `skmsg`, or the message directly encrypted to
-this device as `pkmsg`/`msg` (both observed live, both handled).
-Some group stanzas arrive with no enc node at all, only
-`<unavailable type="sender_drop"/>`: the server has no payload for this
-device, so there is nothing to decrypt and no retry is sent; recovering
-those needs a peer message request to the phone, which is not
-implemented.
-`IncomingText.is_group` is true, `chat` is the group JID, `sender` is the
-participant, and `enc_type` is `"skmsg"` for the group payload.
-Sender-key state — including skipped message keys for out-of-order
-delivery — persists in the signal store.
+Group messages arrive through the same `handle_incoming_message` call. A group stanza may carry the
+distribution message in a direct `pkmsg`/`msg` enc node first and the `skmsg` enc node
+after it; both are processed in order, so a message from a sender whose key you
+have never seen decrypts in the same stanza that introduces the key. Senders do
+not necessarily include the distribution in every stanza, though: when an `skmsg`
+arrives without a known sender key, a retry receipt (with our key bundle) asks
+the sender to resend; the resend may carry the distribution plus a fresh `skmsg`, or
+the message directly encrypted to this device as `pkmsg`/`msg` (both observed live,
+both handled). Some group stanzas arrive with no enc node at all, only `<unavailable type="sender_drop"/>`: the
+server has no payload for this device, so there is nothing to decrypt and no
+retry is sent; recovering those needs a peer message request to the phone, which
+is not implemented. `IncomingText.is_group` is true, `chat` is the group JID, `sender` is the participant,
+and `enc_type` is `"skmsg"` for the group payload. Sender-key state — including skipped
+message keys for out-of-order delivery — persists in the signal store.
 
 ## Image media
 
 JPEG, PNG, and GIF images are supported. Sending to a group uploads the
 encrypted image first, then sends the image protobuf through the normal
-sender-key group path. Implementation: `send_image_message` at
-`protocol/media/dm_media.goose` line 61, `send_group_image_message` at
-`protocol/media/group_media.goose` line 22, and `download_image_media` at
-`protocol/media/media.goose` line 383.
+sender-key group path. Implementation: `send_image_message` at `protocol/media/dm_media.goose` line 61, `send_group_image_message` at `protocol/media/group_media.goose` line 22,
+and `download_image_media` at `protocol/media/media.goose` line 383.
 
-The upload follows WhatsApp's media protocol: query `media_conn`
-(`w:m` IQ) for an auth token and hosts, generate a random 32-byte media
-key, expand it with HKDF-SHA256 (info `WhatsApp Image Keys`, 112 bytes)
-into IV, AES-256-CBC key, and HMAC key, encrypt, append the first 10
-bytes of `HMAC-SHA256(mac_key, IV || ciphertext)`, and POST the result
-to `/mms/image/<token>` on a media host, where the token is the
-base64url SHA-256 of the encrypted bytes. The returned URL and direct
-path go into the `ImageMessage` protobuf together with the mimetype,
-caption, plaintext and encrypted SHA-256 hashes, file length,
-dimensions, media key, and media-key timestamp. The group stanza uses
-`type="media"` and the `skmsg` enc node carries `mediatype="image"`.
+The upload follows WhatsApp's media protocol: query `media_conn` (`w:m` IQ) for an auth
+token and hosts, generate a random 32-byte media key, expand it with HKDF-SHA256
+(info `WhatsApp Image Keys`, 112 bytes) into IV, AES-256-CBC key, and HMAC key, encrypt, append
+the first 10 bytes of `HMAC-SHA256(mac_key, IV || ciphertext)`, and POST the result to `/mms/image/<token>` on a media host, where the
+token is the base64url SHA-256 of the encrypted bytes. The returned URL and
+direct path go into the `ImageMessage` protobuf together with the mimetype, caption,
+plaintext and encrypted SHA-256 hashes, file length, dimensions, media key, and
+media-key timestamp. The group stanza uses `type="media"` and the `skmsg` enc node carries `mediatype="image"`.
 
-Downloading reverses it. For an incoming image, hand
-`incoming.image` to `download_image_media` with a fresh
-`MediaConnection`; it GETs the direct path from a media host, verifies
-the encrypted SHA-256, the truncated HMAC, and the plaintext SHA-256,
-and returns the decrypted bytes.
+Downloading reverses it. For an incoming image, hand `incoming.image` to `download_image_media` with a fresh
+`MediaConnection`; it GETs the direct path from a media host, verifies the encrypted SHA-256,
+the truncated HMAC, and the plaintext SHA-256, and returns the decrypted bytes.
 
-`upload_image_media` and `download_image_media` are also usable
-directly. Media HTTP runs over TLS with certificate verification and
-honors the same `https_proxy` CONNECT tunnel as the WebSocket
-transport. No JPEG thumbnail is generated yet; recipients fetch the
-full image from the direct path.
+`upload_image_media` and `download_image_media` are also usable directly. Media HTTP runs over TLS with certificate
+verification and honors the same `https_proxy` CONNECT tunnel as the WebSocket transport.
+No JPEG thumbnail is generated yet; recipients fetch the full image from the
+direct path.
 
 ## Sticker and audio media
 
-Stickers are WebP images (static or animated; dimensions are read from
-the VP8/VP8L/VP8X header). They reuse the image media path — HKDF info
-`WhatsApp Image Keys`, upload to `/mms/image/<token>` — but travel as a
-`StickerMessage` protobuf (waE2E field 26) with `mediatype="sticker"`
-on the enc node. Implementation: `send_sticker_message` at
-`protocol/media/sticker_audio_send.goose` line 367 and `send_audio_message`
-at line 422 (group variants at lines 394 and 451).
+Stickers are WebP images (static or animated; dimensions are read from the
+VP8/VP8L/VP8X header). They reuse the image media path — HKDF info `WhatsApp Image Keys`, upload
+to `/mms/image/<token>` — but travel as a `StickerMessage` protobuf (waE2E field 26) with `mediatype="sticker"` on the enc node.
+Implementation: `send_sticker_message` at `protocol/media/sticker_audio_send.goose` line 393 and `send_audio_message` at line 448 (group variants at lines
+420 and 477).
 
-Audio files (Ogg/Opus, MP3, WAV, MP4/M4A, FLAC, detected from the file
-header) use HKDF info `WhatsApp Audio Keys` and upload to
-`/mms/audio/<token>`. They travel as an `AudioMessage` protobuf (waE2E
-field 8). Pass `ptt=true` for a voice note (`mediatype="ptt"`, the
-blue-microphone bubble) or `ptt=false` for a plain audio file
-(`mediatype="audio"`). `seconds` is the duration shown in the bubble;
-pass 0 to have it derived from an Ogg Opus stream's granule position.
-A 64-bucket waveform is generated and attached.
+Audio files (Ogg/Opus, MP3, WAV, MP4/M4A, FLAC, detected from the file header)
+use HKDF info `WhatsApp Audio Keys` and upload to `/mms/audio/<token>`. They travel as an `AudioMessage` protobuf (waE2E field
+8). Pass `ptt=true` for a voice note (`mediatype="ptt"`, the blue-microphone bubble) or `ptt=false` for a
+plain audio file (`mediatype="audio"`). `seconds` is the duration shown in the bubble; pass 0 to have
+it derived from an Ogg Opus stream's granule position. A 64-bucket waveform is
+generated and attached.
 
-Incoming stickers and audio arrive through `handle_incoming_message`
-as `incoming.sticker` / `incoming.audio` (URL, direct path, mimetype,
-media key, hashes, length, dimensions or duration/PTT/waveform).
-Download and decrypt them with `download_sticker_media` /
-`download_audio_media` and a fresh `MediaConnection`, exactly like
-images; hashes and the truncated HMAC are verified before the
-plaintext is returned. The media example downloads incoming stickers
-to `/tmp/goose-wa-incoming-<id>.webp` and audio to
-`/tmp/goose-wa-incoming-<id>.ogg` (or `.mp3`/`.m4a`/`.wav`).
+Incoming stickers and audio arrive through `handle_incoming_message` as `incoming.sticker` / `incoming.audio` (URL, direct path,
+mimetype, media key, hashes, length, dimensions or duration/PTT/waveform).
+Download and decrypt them with `download_sticker_media` / `download_audio_media` and a fresh `MediaConnection`, exactly like images;
+hashes and the truncated HMAC are verified before the plaintext is returned. The
+media example downloads incoming stickers to `/tmp/goose-wa-incoming-<id>.webp` and audio to `/tmp/goose-wa-incoming-<id>.ogg` (or
+`.mp3`/`.m4a`/`.wav`).
 
-Sticker pack metadata (pack name, publisher/author, emojis) lives in a
-WebP `EXIF` chunk holding the WhatsApp sticker JSON, not in the
-protobuf. `webp_with_sticker_metadata` rewrites a WebP in place
-semantics: it drops any existing `EXIF` chunk, sets the EXIF flag in
-`VP8X` (synthesizing a `VP8X` chunk for plain VP8/VP8L files), and
-appends the new chunk. `parse_sticker_metadata` reads it back, for
-example from a downloaded incoming sticker. The send helpers do the
-rewrite before upload.
+Sticker pack metadata (pack name, publisher/author, emojis) lives in a WebP `EXIF`
+chunk holding the WhatsApp sticker JSON, not in the protobuf. `webp_with_sticker_metadata` rewrites a
+WebP in place semantics: it drops any existing `EXIF` chunk, sets the EXIF flag in
+`VP8X` (synthesizing a `VP8X` chunk for plain VP8/VP8L files), and appends the new
+chunk. `parse_sticker_metadata` reads it back, for example from a downloaded incoming sticker. The
+send helpers do the rewrite before upload.
 
-`sticker_metadata(pack_name, publisher, emojis)` takes a
-comma-separated emoji list; the pack id defaults to
-`publisher/pack_name` unless `StickerMetadata.pack_id` is set directly.
+`sticker_metadata(pack_name, publisher, emojis)` takes a comma-separated emoji list; the pack id defaults to `publisher/pack_name` unless `StickerMetadata.pack_id`
+is set directly.
 
 ## Document and video media
 
-Documents use HKDF info `WhatsApp Document Keys` and upload to
-`/mms/document/<token>`. They travel as a `DocumentMessage` protobuf
-(waE2E field 7) with `mediatype="document"` on the enc node. The file
-name is required; an empty mimetype is detected from the file header
-and extension (PDF, Office formats, archives, text, and more, falling
-back to `application/octet-stream`), and an explicit mimetype always
-wins. A caption travels in the document-with-caption wrapper (waE2E
-field 53) so clients render it under the file; `page_count` is
-optional. Implementation: `send_document_message` at
-`protocol/media/document_video_send.goose` line 6 and
-`send_group_document_message` at line 35.
+Documents use HKDF info `WhatsApp Document Keys` and upload to `/mms/document/<token>`. They travel as a `DocumentMessage` protobuf
+(waE2E field 7) with `mediatype="document"` on the enc node. The file name is required; an empty
+mimetype is detected from the file header and extension (PDF, Office formats,
+archives, text, and more, falling back to `application/octet-stream`), and an explicit mimetype always
+wins. A caption travels in the document-with-caption wrapper (waE2E field 53) so
+clients render it under the file; `page_count` is optional. Implementation: `send_document_message` at `protocol/media/document_video_send.goose`
+line 6 and `send_group_document_message` at line 35.
 
-Videos use HKDF info `WhatsApp Video Keys` and upload to
-`/mms/video/<token>`. They travel as a `VideoMessage` protobuf (waE2E
-field 9) with `mediatype="video"` on the enc node. MP4, MOV, WebM,
-MKV, AVI, 3GP, and OGV are detected from the file header or extension;
-an explicit mimetype always wins. For MP4/MOV, duration and dimensions
-are read from the `mvhd`/`tkhd` boxes when the caller passes 0, and
-`gif_playback` marks the video as a looping GIF-style clip.
-Implementation: `send_video_message` at
-`protocol/media/document_video_send.goose` line 65 and
-`send_group_video_message` at line 95; MP4 metadata parsing is
+Videos use HKDF info `WhatsApp Video Keys` and upload to `/mms/video/<token>`. They travel as a `VideoMessage` protobuf (waE2E
+field 9) with `mediatype="video"` on the enc node. MP4, MOV, WebM, MKV, AVI, 3GP, and OGV are
+detected from the file header or extension; an explicit mimetype always wins.
+For MP4/MOV, duration and dimensions are read from the `mvhd`/`tkhd` boxes when the
+caller passes 0, and `gif_playback` marks the video as a looping GIF-style clip.
+Implementation: `send_video_message` at `protocol/media/document_video_send.goose` line 65 and `send_group_video_message` at line 95; MP4 metadata parsing is
 `mp4_video_metadata` at `protocol/media/document_video.goose` line 197.
 
-Incoming documents and videos arrive through
-`handle_incoming_message` as `incoming.document` / `incoming.video`.
-Download and decrypt them with `download_document_media` /
-`download_video_media` and a fresh `MediaConnection`; hashes and the
-truncated HMAC are verified before the plaintext is returned. The
-media example downloads incoming documents under their original file
-name and videos with an extension matching the mimetype, both to
-`/tmp`. No JPEG thumbnail is generated yet for either type.
+Incoming documents and videos arrive through `handle_incoming_message` as `incoming.document` / `incoming.video`. Download and
+decrypt them with `download_document_media` / `download_video_media` and a fresh `MediaConnection`; hashes and the truncated HMAC are
+verified before the plaintext is returned. The media example downloads incoming
+documents under their original file name and videos with an extension matching
+the mimetype, both to `/tmp`. No JPEG thumbnail is generated yet for either type.
 
 ## Quoted replies and reactions
 
-A quoted reply is an `ExtendedTextMessage` (waE2E field 6) whose
-`ContextInfo` (field 17) names the quoted stanza id, its sender
-(`participant`), the quoted message itself, and, in groups, the group
-as `remoteJid`. Build the quote from the id a send returned (or an
-incoming message's id) and the quoted sender's JID.
-Implementation: `send_quoted_text_message` at
-`protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at
-line 207, and `send_sticker_message_with_metadata` at
-`protocol/media/sticker_metadata.goose` line 263.
+A quoted reply is an `ExtendedTextMessage` (waE2E field 6) whose `ContextInfo` (field 17) names the quoted
+stanza id, its sender (`participant`), the quoted message itself, and, in groups, the
+group as `remoteJid`. Build the quote from the id a send returned (or an incoming
+message's id) and the quoted sender's JID. Implementation: `send_quoted_text_message` at `protocol/message/quote_reaction.goose` line 163,
+`send_reaction_message` at line 207, and `send_sticker_message_with_metadata` at `protocol/media/sticker_metadata.goose` line 263.
 
-A reaction is a `ReactionMessage` (waE2E field 46) keyed by the target
-message: chat JID, from-me flag, target id, and the target sender as
-`participant` for other people's group messages. It travels with stanza
-`type="reaction"` and `decrypt-fail="hide"` on the enc nodes. An empty
-reaction text removes a previous reaction.
+A reaction is a `ReactionMessage` (waE2E field 46) keyed by the target message: chat JID,
+from-me flag, target id, and the target sender as `participant` for other people's group
+messages. It travels with stanza `type="reaction"` and `decrypt-fail="hide"` on the enc nodes. An empty reaction
+text removes a previous reaction.
 
-Both return `SendMediaResult` with `media_type` `"quote"` or
-`"reaction"` and the usual id/ack fields. Incoming quoted replies and
-reactions are parsed by `handle_incoming_message` into
-`incoming.quoted` / `incoming.reaction`.
+Both return `SendMediaResult` with `media_type` `"quote"` or `"reaction"` and the usual id/ack fields. Incoming quoted
+replies and reactions are parsed by `handle_incoming_message` into `incoming.quoted` / `incoming.reaction`.
 
 ## Interactive buttons and lists
 
-An interactive card is a native-flow `InteractiveMessage` (waE2E
-field 45) wrapped in a view-once message (field 37) with
-`MessageContextInfo` device-list metadata version 2. The stanza must
-also carry the companion `biz` node
-(`interactive type="native_flow" v="1"` containing
-`native_flow v="9" name="mixed"`); without it WhatsApp silently
-drops the message even though the server acks it. The send functions
-attach that node for both DMs and groups.
+An interactive card is a native-flow `InteractiveMessage` (waE2E field 45) wrapped in a view-once
+message (field 37) with `MessageContextInfo` device-list metadata version 2. The stanza must also
+carry the companion `biz` node (`interactive type="native_flow" v="1"` containing `native_flow v="9" name="mixed"`); without it WhatsApp silently
+drops the message even though the server acks it. The send functions attach that
+node for both DMs and groups.
 
-Buttons are native-flow entries with a name and a JSON params string.
-Helpers build the two common kinds. Implementation:
-`quick_reply_button` at `protocol/message/interactive.goose` line 37,
-`single_select_button` at line 64, `send_interactive_message` at
-line 208, and `parse_interactive_response` at line 145.
+Buttons are native-flow entries with a name and a JSON params string. Helpers
+build the two common kinds. Implementation: `quick_reply_button` at `protocol/message/interactive.goose` line 37, `single_select_button` at line 64,
+`send_interactive_message` at line 208, and `parse_interactive_response` at line 145.
 
-`quick_reply_button(display_text, id)` sends
-`{"display_text": ..., "id": ...}`; `single_select_button(title,
-sections)` sends `{"title": ..., "sections": [{"title": ...,
-"rows": [{"title": ..., "description": ..., "id": ...}]}]}` with at
-most 16 rows per section. `native_flow_button(name, params_json)`
-passes any other native-flow button through unchanged. The result is
-a `SendMediaResult` with `media_type` `"interactive"`.
+`quick_reply_button(display_text, id)` sends `{"display_text": ..., "id": ...}`; `single_select_button(title, sections)` sends `{"title": ..., "sections": [{"title": ..., "rows": [{"title": ..., "description": ..., "id": ...}]}]}` with at most 16 rows per section. `native_flow_button(name, params_json)` passes any
+other native-flow button through unchanged. The result is a `SendMediaResult` with `media_type` `"interactive"`.
 
-Clicks come back as `InteractiveResponseMessage` (field 48) whose
-native-flow `paramsJSON` carries the chosen `id`; legacy
-`ButtonsResponseMessage` (field 43) and `ListResponseMessage`
-(field 39) clicks are parsed too. `handle_incoming_message` fills
-`incoming.interactive_response` (`kind`, `name`, `id`,
-`display_text`, `params_json`, `version`) and copies the chosen id
-into `incoming.text`, so command dispatch can treat a click like a
-typed command.
+Clicks come back as `InteractiveResponseMessage` (field 48) whose native-flow `paramsJSON` carries the chosen `id`;
+legacy `ButtonsResponseMessage` (field 43) and `ListResponseMessage` (field 39) clicks are parsed too. `handle_incoming_message` fills `incoming.interactive_response`
+(`kind`, `name`, `id`, `display_text`, `params_json`, `version`) and copies the chosen id into `incoming.text`, so command
+dispatch can treat a click like a typed command.
 
 ## API reference
 
-Everything is in the `goose_wa` namespace. Functions that can fail return
-a trailing `bool` (or a status code where noted) and set `session.error`
-on the `NoiseSession` for connection-level failures. This section lists
-the intended public surface; lower-level helpers exist in the same
+Everything is in the `goose_wa` namespace. Functions that can fail return a trailing
+`bool` (or a status code where noted) and set `session.error` on the `NoiseSession` for connection-level
+failures. This section lists the intended public surface; lower-level helpers exist in the same
 namespace but may change without notice.
+
+[Config and version](#config-and-version-configgoose) ·
+[Errors and logger](#errors-and-logger-errorsgoose-loggergoose) ·
+[Client facade](#client-facade-client) ·
+[JIDs and message types](#jids-and-message-types-types) ·
+[Identity and stores](#identity-and-stores-store) ·
+[Connection and Noise](#connection-noise-and-requests-protocoltransport) ·
+[Pairing](#pairing-pairing) ·
+[Prekeys and USync](#prekeys-and-usync-protocolcryptoprekeysgoose-protocolidentityusyncgoose) ·
+[Direct messages](#direct-messages-protocolmessagemessage_sendgoose-protocolmessagemessage_receivegoose) ·
+[Groups and sender keys](#groups-and-sender-keys-protocolgroup-protocolcryptosender_keygoose) ·
+[Image media](#image-media-protocolmediamediagoose-protocolmediagroup_mediagoose-protocolmediahttp_clientgoose) ·
+[Sticker and audio media](#sticker-and-audio-media-protocolmedia) ·
+[Document and video media](#document-and-video-media-protocolmediadocument_videogoose-protocolmediadocument_video_sendgoose) ·
+[Quoted replies and reactions](#quoted-replies-and-reactions-protocolmessagequote_reactiongoose) ·
+[Interactive buttons and lists](#interactive-buttons-and-lists-protocolmessageinteractivegoose) ·
+[Binary nodes and codec](#binary-nodes-and-codec-protocolcodec-protocolcodecnode_querygoose-goose_wagoose) ·
+[Signal and crypto](#signal-and-crypto-primitives-protocolcrypto-protocolcodecprotobufgoose)
 
 ### Config and version (`config.goose`)
 
-Internal library defaults live in one root file so version, file
-paths, host, timeouts, and prekey counts are defined once instead of
-being scattered as literals. `default_config()` returns a `Config`
-with every default filled; `config_normalize(config)` repairs empty
-or non-positive fields back to the defaults, and
-`config_is_valid(config)` checks a config without modifying it. The
-client facade already uses these defaults for its identity and signal
-store paths.
+Internal library defaults live in one root file so version, file paths, host,
+timeouts, and prekey counts are defined once instead of being scattered as
+literals. `default_config()` returns a `Config` with every default filled; `config_normalize(config)` repairs empty or
+non-positive fields back to the defaults, and `config_is_valid(config)` checks a config without
+modifying it. The client facade already uses these defaults for its identity and
+signal store paths.
 
 | Function / type | Notes |
 | --- | --- |
@@ -609,23 +515,18 @@ store paths.
 | `config_normalize(config) -> Config`, `config_is_valid(config) -> bool` | Repair empty/non-positive fields; validate without modifying |
 | `config_store_path(config) -> u8[>..]`, `config_client_options(config) -> ClientOptions` | Signal store path (`<identity>.signal.bin`); bridge to facade options |
 
-Implementation: `default_config` at `config.goose` line 45,
-`config_normalize` at line 57, `config_is_valid` at line 95.
+Implementation: `default_config` at `config.goose` line 45, `config_normalize` at line 57, `config_is_valid` at line 95.
 
 ### Errors and logger (`errors.goose`, `logger.goose`)
 
-Failures carry a typed kind instead of only a free-form string.
-`WaError { kind, code, message }` pairs an `ErrorKind` with an
-optional numeric code (for example a stream-error code) and the
-existing human-readable message, so callers can branch on the kind
-and decide whether a retry makes sense. Existing string errors are
-classified by `error_kind_from_message`, which is how
-`wa_client_last_error(client)` turns the facade's `last_error`
-string (or the session error) into a `WaError` without changing the
-string-based API. The logger is off by default so the library stays
-quiet; `set_log_level(LogLevel.Warn)` (or `config_apply_logger`
-with `Config.log_level`) opts in, after which client errors are
-logged through `log_wa_error` automatically.
+Failures carry a typed kind instead of only a free-form string. `WaError { kind, code, message }` pairs an `ErrorKind`
+with an optional numeric code (for example a stream-error code) and the existing
+human-readable message, so callers can branch on the kind and decide whether a
+retry makes sense. Existing string errors are classified by `error_kind_from_message`, which is how
+`wa_client_last_error(client)` turns the facade's `last_error` string (or the session error) into a `WaError` without
+changing the string-based API. The logger is off by default so the library stays
+quiet; `set_log_level(LogLevel.Warn)` (or `config_apply_logger` with `Config.log_level`) opts in, after which client errors are logged
+through `log_wa_error` automatically.
 
 | Function / type | Notes |
 | --- | --- |
@@ -641,18 +542,15 @@ logged through `log_wa_error` automatically.
 | `set_logger(logger)`, `set_log_level(level)`, `current_logger()`, `current_log_level()`, `config_apply_logger(config)` | Process-wide logger state, one active logger per process like the client facade |
 | `log_line(level, message)`, `log_debug/info/warn/error(message)`, `log_wa_error(error)` | Emit when the level passes; each returns whether the line was printed |
 
-Implementation: `error_kind_from_message` at `errors.goose` line 102,
-`error_describe` at line 187, `logger_should_log` at `logger.goose`
-line 54, `log_line` at line 97.
+Implementation: `error_kind_from_message` at `errors.goose` line 102, `error_describe` at line 187, `logger_should_log` at `logger.goose` line 54, `log_line` at
+line 97.
 
 ### Client facade (`client/`)
 
-`WaClient` owns the identity and signal store files and drives the
-connection; the transport, Noise session, pending queue, and signal
-store live in library globals because Goose root structs cannot be
-nested, so one `WaClient` is active per process. Methods are plain
-functions taking `client: WaClient&` first, callable as
-`client.wa_client_connect()`.
+`WaClient` owns the identity and signal store files and drives the connection; the
+transport, Noise session, pending queue, and signal store live in library
+globals because Goose root structs cannot be nested, so one `WaClient` is active per
+process. Methods are plain functions taking `client: WaClient&` first, callable as `client.wa_client_connect()`.
 
 | Function / type | Notes |
 | --- | --- |
@@ -908,26 +806,20 @@ functions taking `client: WaClient&` first, callable as
 
 ### Signal and crypto primitives (`protocol/crypto/`, `protocol/codec/protobuf.goose`)
 
-Lower-level building blocks, exposed for tests and advanced use:
-`signal_process_bundle`, `signal_process_prekey_message`,
-`signal_encrypt`, `signal_decrypt_message`, `signal_has_session`,
-`signal_generate_prekeys`, `wa_pad_message` / `wa_unpad_message`,
-`wa_text_message_bytes`, `wa_parse_text_message`, `KeyPair`,
-`new_key_pair`, `key_pair_from_private`, `x25519`, `xeddsa_sign`,
-`xeddsa_verify`, `sha256`, `sha512`, `hmac_sha256`, `hkdf_sha256`,
-`aes_gcm_encrypt/decrypt`, `aes_cbc_encrypt/decrypt`, `aes_ctr_xor`,
-`proto_field_bytes`, `proto_field_varint`, `proto_find_bytes`,
-`proto_find_varint`.
+Lower-level building blocks, exposed for tests and advanced use: `signal_process_bundle`, `signal_process_prekey_message`, `signal_encrypt`,
+`signal_decrypt_message`, `signal_has_session`, `signal_generate_prekeys`, `wa_pad_message` / `wa_unpad_message`, `wa_text_message_bytes`, `wa_parse_text_message`, `KeyPair`, `new_key_pair`, `key_pair_from_private`, `x25519`, `xeddsa_sign`, `xeddsa_verify`, `sha256`,
+`sha512`, `hmac_sha256`, `hkdf_sha256`, `aes_gcm_encrypt/decrypt`, `aes_cbc_encrypt/decrypt`, `aes_ctr_xor`, `proto_field_bytes`, `proto_field_varint`, `proto_find_bytes`, `proto_find_varint`.
 
 ## Project structure
 
 ```text
 goose-wa/
+├── README.md               This document
 ├── goose_wa.goose          Package entry point; imports every module
 ├── config.goose            Library version and internal config defaults
 ├── errors.goose            Typed WaError/ErrorKind, message classification
 ├── logger.goose            Leveled logger, off by default, config-driven
-├── client/                 WaClient facade: connect, pairing, send, media, group, presence, receive, store
+├── client/                 WaClient facade (connect, send, media, group, receive)
 │   ├── client.goose, connect.goose, events.goose, pairing.goose
 │   └── send.goose, media.goose, group.goose, presence.goose, receive.goose, store.goose
 ├── pairing/                Pairing code and QR flows, pairing wait loop, logout
@@ -952,7 +844,7 @@ goose-wa/
 │   │   └── quote_reaction.goose, interactive.goose
 │   ├── group/              Group info/list, group text sending, retry receipts
 │   │   └── group_message.goose, retry_receipt.goose
-│   ├── media/              Image/sticker/audio/document/video media upload, download, sending, metadata
+│   ├── media/              Media upload, download, sending, and metadata
 │   │   ├── http_client.goose, media.goose, media_generic.goose
 │   │   ├── dm_media.goose, group_media.goose
 │   │   ├── sticker_audio.goose, sticker_audio_send.goose, sticker_metadata.goose
@@ -979,21 +871,20 @@ goose-wa/
 │   └── event.goose         Event kind helpers and event summary
 ├── examples/
 │   ├── basic.goose         Minimal package usage
-│   ├── client.goose        WaClient facade: connect, presence, joined groups, one event
+│   ├── client.goose        WaClient facade walkthrough
 │   ├── pair.goose          Pairing code or QR payload and reconnect login
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
-│   ├── media.goose         Send image/sticker/audio/document/video media, listen and download incoming media
-│   ├── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
+│   ├── media.goose         Send media; listen and download incoming media
+│   ├── quote_reaction.goose  Quote, reaction, tagged sticker
 │   └── interactive.goose   Send button/list card, listen for clicks
 └── test/                   Executable tests (see below)
 ```
 
-Modules are organized by concern: `protocol/` is split by topic into
-codec, transport, crypto, message, group, media, and identity folders;
-storage backends live under `store/`, data types under `types/`.
-New protocol features get their own file rather than growing an existing
-one.
+Modules are organized by concern: `protocol/` is split by topic into codec, transport,
+crypto, message, group, media, and identity folders; storage backends live under
+`store/`, data types under `types/`. New protocol features get their own file rather than
+growing an existing one.
 
 ## Examples
 
@@ -1008,165 +899,143 @@ one.
 | `examples/interactive.goose` | `goose run examples/interactive.goose -- [identity-file] [wait-seconds] [--dm <phone> \| --only-me \| --send <group-jid>]` | Sends a quick-reply button and single-select list card, then listens and prints clicks |
 | `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption] \| --dm <phone> <image> [caption] \| --dm-sticker <phone> <webp> \| --dm-audio <phone> <audio> [seconds] \| --dm-voice <phone> <ogg> [seconds] \| --dm-document <phone> <file> [caption] \| --dm-video <phone> <video> [caption] \| --only-me-sticker <webp> \| --only-me-audio <audio> [seconds] \| --only-me-voice <ogg> [seconds] \| --only-me-document <file> [caption] \| --only-me-video <video> [caption] \| --send-sticker <group-jid> <webp> \| --send-audio <group-jid> <audio> [seconds] \| --send-voice <group-jid> <ogg> [seconds] \| --send-document <group-jid> <file> [caption] \| --send-video <group-jid> <video> [caption]]` | Sends image/sticker/audio/document/video media to a DM or group, then listens and downloads incoming media to `/tmp` |
 
-All examples default to `goose-wa-device.bin` as the identity file and
-keep the signal store next to it as `goose-wa-device.bin.signal.bin`.
+All examples default to `goose-wa-device.bin` as the identity file and keep the signal store next
+to it as `goose-wa-device.bin.signal.bin`.
 
 ## Tests
 
-Tests are plain Goose programs with assertions; a passing test exits
-silently with status 0. They cover the client skeleton and JID parsing
-(`client_test`), the WaClient facade offline guards
-(`client_facade_test`), the binary string/node codec (`codec_test`), token
-dictionaries (`token_test`), crypto primitives (`crypto_test`), device
-identity persistence (`identity_test`), two-party Signal sessions and
-store round trip (`signal_test`), group sender keys, store v1/v2,
-`phash`, and group parsing (`sender_key_test`), image dimensions,
-media encrypt/decrypt, protobuf, and HTTP helpers (`media_test`),
-WebP/audio headers and sticker/audio encrypt and protobuf
-(`sticker_audio_test`), document/video mimetype detection, MP4
-metadata, encrypt and protobuf (`document_video_test`), sticker EXIF metadata and quoted reply /
-reaction protobuf (`quote_reaction_test`), and button/list params,
-interactive protobuf, click parse, and the biz node
-(`interactive_test`), automatic LID/PN mapping, stanza harvest,
-and store persistence (`lid_pn_test`), and QR payload/ref rotation,
-pairing node handling, logout node, store session/prekey/sender-key/
-LID management, and backup round trip with tamper rejection
-(`pairing_store_test`), and chat/media/group/presence/receipt/event
-type kinds and helpers (`types_test`), library version, config
-defaults, normalize/validate, and store-path helpers (`config_test`),
-and typed error classification/describe plus logger levels, formatting,
-and config wiring (`errors_logger_test`), all under `test/`.
-Example: `goose run test/codec_test.goose` (codec implementation:
-`codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155)
+Tests are plain Goose programs with assertions; a passing test exits silently
+with status 0. Run one with `goose run test/codec_test.goose` (codec implementation: `codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155), or
+the whole suite as shown under [Development](#development).
 
-The sender-key implementation has additionally been cross-checked
-against libsignal (the Go implementation WhatsApp clients use): a
-distribution message and `skmsg` payloads produced by libsignal decrypt
-in Goose WA (including out of order), and Goose WA output decrypts in
-libsignal.
+| Test | Covers |
+| --- | --- |
+| `client_test` | Client skeleton and JID parsing |
+| `client_facade_test` | `WaClient` facade offline guards |
+| `codec_test` | Binary string/node codec |
+| `token_test` | Token dictionaries |
+| `crypto_test` | Crypto primitives |
+| `identity_test` | Device identity persistence |
+| `signal_test` | Two-party Signal sessions and store round trip |
+| `sender_key_test` | Group sender keys, store v1/v2, `phash`, group parsing |
+| `media_test` | Image dimensions, media encrypt/decrypt, protobuf, HTTP helpers |
+| `sticker_audio_test` | WebP/audio headers, sticker/audio encrypt and protobuf |
+| `document_video_test` | Document/video mimetype detection, MP4 metadata, encrypt and protobuf |
+| `quote_reaction_test` | Sticker EXIF metadata, quoted reply and reaction protobuf |
+| `interactive_test` | Button/list params, interactive protobuf, click parse, biz node |
+| `lid_pn_test` | Automatic LID/PN mapping, stanza harvest, store persistence |
+| `pairing_store_test` | QR payload/ref rotation, pairing node handling, logout node, store management, backup round trip with tamper rejection |
+| `types_test` | Chat/media/group/presence/receipt/event type kinds and helpers |
+| `config_test` | Library version, config defaults, normalize/validate, store-path helpers |
+| `errors_logger_test` | Typed error classification/describe, logger levels, formatting, config wiring |
+
+The sender-key implementation has additionally been cross-checked against
+libsignal (the Go implementation WhatsApp clients use): a distribution message
+and `skmsg` payloads produced by libsignal decrypt in Goose WA (including out of
+order), and Goose WA output decrypts in libsignal.
 
 ## Protocol notes
 
-- **Codec.** Binary nodes use token dictionary version 3: all 235
-  single-byte and 1024 double-byte tokens, raw and packed (nibble/hex)
-  strings, JID-pair, AD-JID, FB-JID, and Interop-JID encodings, and
-  zlib-compressed frames.
-- **Transport.** WebSocket to `web.whatsapp.com` over TLS with
-  certificate verification; when `https_proxy`/`HTTPS_PROXY` is set, the
-  TCP connection goes through an HTTP CONNECT tunnel first. Frames carry
-  the `WA` header with the dictionary version on the first frame.
-- **Noise.** `Noise_XX_25519_AESGCM_SHA256` with verification of the
-  server's certificate chain against WhatsApp's pinned key, then a
-  registration or login payload (WAWebProtobufsWa6).
-- **Signal (direct).** X3DH session setup from prekey bundles, double
-  ratchet with up to 8 receiver chains and 64 skipped message keys per
-  session, `pkmsg` wrapping until the session is acknowledged, WhatsApp
-  1–15 byte plaintext padding, and the minimal waE2E text protobuf.
-  Sessions are keyed by Signal address (LID preferred) plus device.
-- **Sender keys (groups).** One record per (group, sender address,
-  device), up to 5 states per record (newest first), 64 skipped message
-  keys per state. Message keys derive as
-  `HKDF-SHA256(HMAC-SHA256(chain, [1]), info="WhisperGroup", 48)` =
-  IV ‖ AES-256-CBC key; the chain advances with
-  `HMAC-SHA256(chain, [2])`. Each `SenderKeyMessage` is XEdDSA-signed
-  with the state's signing key, and the signature is verified before the
-  chain moves; state is committed only after a successful decrypt, so a
-  bad message cannot corrupt the record. The distribution message is
-  sent with every group message, matching WhatsApp Web behavior.
-- **Addressing.** LID addressing is supported end to end: LID resolution
-  over USync, `peer_recipient_pn` on LID direct messages,
-  `addressing_mode="lid"` on LID groups, and alternate-identity mapping
-  on receive. Learned LID/PN pairs persist in the signal store, so
-  `sender_pn` resolves even when a later stanza carries no alternate.
-  Hosted devices are excluded from group sends.
-- **Receipts and acks.** Decrypted messages get a delivery receipt
-  (`type="sender"` for own messages); undecryptable recognized messages
-  get a retry receipt (key bundle included when a sender key is missing
-  or on later retries, capped below 5 retries); other stanzas are acked
-  so the server does not redeliver them forever. Stanzas that arrive
-  while waiting for an IQ result are acked and queued for the main loop.
-- **Media.** `media_conn` auth/hosts over the `w:m` IQ, HKDF media keys
-  (`WhatsApp Image Keys` for image/sticker, `WhatsApp Audio Keys` for
-  audio), AES-256-CBC plus a 10-byte truncated HMAC, upload to
-  `/mms/<image|audio>/<base64url enc-hash>`, and download by direct path
-  with encrypted-hash, HMAC, and plaintext-hash verification. Media
-  stanzas are `type="media"`; the enc node carries `mediatype` of
-  `image`, `sticker`, `audio`, or `ptt` (voice note). Sticker pack
-  metadata is a WebP `EXIF` chunk with the WhatsApp sticker JSON
+- **Codec.** Binary nodes use token dictionary version 3: all 235 single-byte
+  and 1024 double-byte tokens, raw and packed (nibble/hex) strings, JID-pair,
+  AD-JID, FB-JID, and Interop-JID encodings, and zlib-compressed frames.
+- **Transport.** WebSocket to `web.whatsapp.com` over TLS with certificate verification; when
+  `https_proxy`/`HTTPS_PROXY` is set, the TCP connection goes through an HTTP CONNECT tunnel first.
+  Frames carry the `WA` header with the dictionary version on the first frame.
+- **Noise.** `Noise_XX_25519_AESGCM_SHA256` with verification of the server's certificate chain against
+  WhatsApp's pinned key, then a registration or login payload
+  (WAWebProtobufsWa6).
+- **Signal (direct).** X3DH session setup from prekey bundles, double ratchet
+  with up to 8 receiver chains and 64 skipped message keys per session, `pkmsg`
+  wrapping until the session is acknowledged, WhatsApp 1–15 byte plaintext
+  padding, and the minimal waE2E text protobuf. Sessions are keyed by Signal
+  address (LID preferred) plus device.
+- **Sender keys (groups).** One record per (group, sender address, device), up
+  to 5 states per record (newest first), 64 skipped message keys per state.
+  Message keys derive as `HKDF-SHA256(HMAC-SHA256(chain, [1]), info="WhisperGroup", 48)` = IV ‖ AES-256-CBC key; the chain advances with
+  `HMAC-SHA256(chain, [2])`. Each `SenderKeyMessage` is XEdDSA-signed with the state's signing key, and the signature
+  is verified before the chain moves; state is committed only after a successful
+  decrypt, so a bad message cannot corrupt the record. The distribution message
+  is sent with every group message, matching WhatsApp Web behavior.
+- **Addressing.** LID addressing is supported end to end: LID resolution over
+  USync, `peer_recipient_pn` on LID direct messages, `addressing_mode="lid"` on LID groups, and alternate-identity
+  mapping on receive. Learned LID/PN pairs persist in the signal store, so `sender_pn`
+  resolves even when a later stanza carries no alternate. Hosted devices are
+  excluded from group sends.
+- **Receipts and acks.** Decrypted messages get a delivery receipt (`type="sender"` for own
+  messages); undecryptable recognized messages get a retry receipt (key bundle
+  included when a sender key is missing or on later retries, capped below 5
+  retries); other stanzas are acked so the server does not redeliver them
+  forever. Stanzas that arrive while waiting for an IQ result are acked and
+  queued for the main loop.
+- **Media.** `media_conn` auth/hosts over the `w:m` IQ, HKDF media keys (`WhatsApp Image Keys` for
+  image/sticker, `WhatsApp Audio Keys` for audio, `WhatsApp Document Keys` and `WhatsApp Video Keys` for document/video), AES-256-CBC
+  plus a 10-byte truncated HMAC, upload to `/mms/<kind>/<base64url enc-hash>`, and download by direct path with
+  encrypted-hash, HMAC, and plaintext-hash verification. Media stanzas are `type="media"`;
+  the enc node carries `mediatype` of `image`, `sticker`, `audio`, `ptt` (voice note), `document`, or `video`.
+  Sticker pack metadata is a WebP `EXIF` chunk with the WhatsApp sticker JSON
   (`sticker-pack-id/name/publisher`, `emojis`) under a TIFF header.
-- **Quotes and reactions.** Quoted replies use `ExtendedTextMessage`
-  with `ContextInfo` (stanza id, participant, quoted message, group
-  remote JID); reactions use `ReactionMessage` keyed by chat/from-me/
-  target id/participant, stanza `type="reaction"`, and
-  `decrypt-fail="hide"` on the enc nodes.
-- **Privacy tokens.** `trusted_contact` tokens are stored from
-  notifications, attached to direct messages and USync queries, and
-  issued back after a successful direct send.
-- **Server latency.** IQ results (USync device lists, prekey bundles,
-  group info) and group message acks can take well over the usual 75 s
-  on a busy account, especially while the offline queue is still
-  draining after login; the library therefore waits up to 150 s for
-  those, and the examples drain the offline queue (until `ib/offline`)
-  before listing or sending.
+- **Quotes and reactions.** Quoted replies use `ExtendedTextMessage` with `ContextInfo` (stanza id,
+  participant, quoted message, group remote JID); reactions use `ReactionMessage` keyed by
+  chat/from-me/ target id/participant, stanza `type="reaction"`, and `decrypt-fail="hide"` on the enc nodes.
+- **Privacy tokens.** `trusted_contact` tokens are stored from notifications, attached to
+  direct messages and USync queries, and issued back after a successful direct
+  send.
+- **Server latency.** IQ results (USync device lists, prekey bundles, group
+  info) and group message acks can take well over the usual 75 s on a busy
+  account, especially while the offline queue is still draining after login; the
+  library therefore waits up to 150 s for those, and the examples drain the
+  offline queue (until `ib/offline`) before listing or sending.
 
 ## Limitations
 
-- Media covers images (JPEG/PNG/GIF), WebP stickers, and audio/voice
-  notes (Ogg/MP3/WAV/MP4/FLAC), DM and group send, with incoming parse
-  and download in DMs and groups. No video/document media, JPEG or PNG
-  thumbnails, polls, edits/revokes, location, or contacts.
-  Interactive messages cover native-flow quick reply and single
-  select lists with a text body/footer (no header media). Quoted
-  replies and reactions cover text quotes
-  (quoted media is not reconstructed) and plain emoji reactions. Other
-  incoming non-text messages decrypt but expose no payload yet.
-- No group management, broadcast/status/newsletter sending, history
-  or app-state sync, presence/chatstate beyond "available", or calls.
-  QR pairing and logout are implemented and unit-tested but have not
-  yet been live-verified against a real scan/logout; the QR payload
-  is returned as a string for the caller to render.
-- Group messages the server marks `unavailable`/`sender_drop` carry no
-  encrypted payload for this device and cannot be decrypted; requesting
-  them from the phone (peer data operation) is not implemented.
-- Sender keys are not rotated when group membership changes; a removed
-  member keeps the chain state they already received, as with any
-  sender-key system without rekeying. Distribution is re-sent with every
-  message, so new members can read from the first message after they
-  join.
-- One `WaClient` is active per process (Goose root structs cannot be
-  nested, so transport/session/store live in library globals); the
-  low-level API remains available for embedding programs that drive the
-  connection loop themselves (see the examples). The API is blocking and
-  single-connection.
-- Identity trust is trust-on-first-use with no verification UI, matching
-  typical WhatsApp Web client behavior.
+- Media covers images (JPEG/PNG/GIF), WebP stickers, audio/voice notes
+  (Ogg/MP3/WAV/MP4/FLAC), documents, and video, DM and group send, with incoming
+  parse and download in DMs and groups. No JPEG thumbnails, polls,
+  edits/revokes, location, or contacts. Interactive messages cover native-flow
+  quick reply and single select lists with a text body/footer (no header media).
+  Quoted replies and reactions cover text quotes (quoted media is not
+  reconstructed) and plain emoji reactions. Other incoming non-text messages
+  decrypt but expose no payload yet.
+- No group management, broadcast/status/newsletter sending, history or app-state
+  sync, presence subscription, or calls. QR pairing and logout are implemented
+  and unit-tested but have not yet been live-verified against a real
+  scan/logout; the QR payload is returned as a string for the caller to render.
+- Group messages the server marks `unavailable`/`sender_drop` carry no encrypted payload for this
+  device and cannot be decrypted; requesting them from the phone (peer data
+  operation) is not implemented.
+- Sender keys are not rotated when group membership changes; a removed member
+  keeps the chain state they already received, as with any sender-key system
+  without rekeying. Distribution is re-sent with every message, so new members
+  can read from the first message after they join.
+- One `WaClient` is active per process (Goose root structs cannot be nested, so
+  transport/session/store live in library globals); the low-level API remains
+  available for embedding programs that drive the connection loop themselves
+  (see the examples). The API is blocking and single-connection.
+- Identity trust is trust-on-first-use with no verification UI, matching typical
+  WhatsApp Web client behavior.
 - The identity and signal store files are unencrypted. Protect them like
   passwords.
-- Very large groups have not been stress-tested; device lists, bundle
-  fetches, and distribution encryption are one pass over all participant
-  devices.
+- Very large groups have not been stress-tested; device lists, bundle fetches,
+  and distribution encryption are one pass over all participant devices.
 
 ## Security notes
 
-- `*.bin` identity/store files, and any store backup file, are full
-  account credentials for the linked device. Never commit, share, or
-  upload them.
+- `*.bin` identity/store files, and any store backup file, are full account
+  credentials for the linked device. Never commit, share, or upload them.
 - Pair only accounts you own or are authorized to operate, and respect
-  WhatsApp's terms of service; unofficial clients can get numbers
-  restricted or banned.
-- Incoming data is treated as untrusted: lengths, counters, and
-  signatures are checked before state changes, and session/sender-key
-  state is committed only after MAC/signature verification and a
-  successful decrypt.
+  WhatsApp's terms of service; unofficial clients can get numbers restricted or
+  banned.
+- Incoming data is treated as untrusted: lengths, counters, and signatures are
+  checked before state changes, and session/sender-key state is committed only
+  after MAC/signature verification and a successful decrypt.
 
 ## Development
 
-- Keep files focused and reasonably small; split large functions instead
-  of growing a file past roughly a thousand lines (the token dictionary
-  tables are the exception).
-- Add a test program under `test/` for new protocol logic, and keep the
-  whole suite green, for example:
-  `for t in test/*_test.goose; do goose run "$t" || echo "FAIL $t"; done`
-
+- Keep files focused and reasonably small; split large functions instead of
+  growing a file past roughly a thousand lines (the token dictionary tables are
+  the exception).
+- Add a test program under `test/` for new protocol logic, and keep the whole suite
+  green, for example: `for t in test/*_test.goose; do goose run "$t" || echo "FAIL $t"; done`
 - Run `goose format` on changed files before committing.
 - Never commit identity or signal store files (`*.bin` is gitignored).
