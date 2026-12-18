@@ -68,6 +68,7 @@ upload/download (image, sticker, audio, document, and video).
 | High-level `WaClient` facade: connect, pairing, send, media, group, presence/typing, event receive | Implemented, unit-tested and live-verified (connect, presence, joined groups) |
 | Typed data model: chat, media, group participant/role, presence, receipt, and event kinds with name/parse helpers | Implemented, unit-tested |
 | Library config and version: `config.goose` defaults (identity/store paths, host, timeouts, prekey counts, client flags), normalize/validate helpers | Implemented, unit-tested |
+| Typed errors and logger: `errors.goose` `WaError`/`ErrorKind` with message classification and retryable check, `logger.goose` leveled logger (off by default) wired into `WaClient` errors and `Config.log_level` | Implemented, unit-tested |
 | Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -603,13 +604,46 @@ store paths.
 | `GOOSE_WA_NAME`, `GOOSE_WA_VERSION`, `GOOSE_WA_VERSION_MAJOR/MINOR/PATCH`, `library_name()`, `library_version()` | Library identity and version (`0.2.0-dev`) |
 | `DEFAULT_IDENTITY_PATH`, `DEFAULT_STORE_SUFFIX`, `DEFAULT_HOST`, `DEFAULT_WS_PATH`, `DEFAULT_PROXY_ENV` | Default file paths, WhatsApp host, WebSocket path, proxy environment variable |
 | `DEFAULT_PAIRING_TIMEOUT_MS`, `DEFAULT_QR_REFRESH_MS`, `DEFAULT_REQUEST_TIMEOUT_MS`, `DEFAULT_PREKEY_WANTED`, `DEFAULT_PREKEY_MIN` | Default timeouts and prekey counts |
-| `Config { identity_path, store_suffix, host, ws_path, proxy_env, pairing_timeout_ms, qr_refresh_ms, request_timeout_ms, prekey_wanted, prekey_min, auto_reconnect, auto_read_receipt, auto_composing_presence }` | Library configuration with defaults |
+| `Config { identity_path, store_suffix, host, ws_path, proxy_env, pairing_timeout_ms, qr_refresh_ms, request_timeout_ms, prekey_wanted, prekey_min, auto_reconnect, auto_read_receipt, auto_composing_presence, log_level }` | Library configuration with defaults; `log_level` defaults to `LogLevel.Off` |
 | `default_config() -> Config`, `config_with_identity_path(path) -> Config` | Constructors; empty path falls back to the default identity file |
 | `config_normalize(config) -> Config`, `config_is_valid(config) -> bool` | Repair empty/non-positive fields; validate without modifying |
 | `config_store_path(config) -> u8[>..]`, `config_client_options(config) -> ClientOptions` | Signal store path (`<identity>.signal.bin`); bridge to facade options |
 
-Implementation: `default_config` at `config.goose` line 44,
-`config_normalize` at line 56, `config_is_valid` at line 94.
+Implementation: `default_config` at `config.goose` line 45,
+`config_normalize` at line 57, `config_is_valid` at line 95.
+
+### Errors and logger (`errors.goose`, `logger.goose`)
+
+Failures carry a typed kind instead of only a free-form string.
+`WaError { kind, code, message }` pairs an `ErrorKind` with an
+optional numeric code (for example a stream-error code) and the
+existing human-readable message, so callers can branch on the kind
+and decide whether a retry makes sense. Existing string errors are
+classified by `error_kind_from_message`, which is how
+`wa_client_last_error(client)` turns the facade's `last_error`
+string (or the session error) into a `WaError` without changing the
+string-based API. The logger is off by default so the library stays
+quiet; `set_log_level(LogLevel.Warn)` (or `config_apply_logger`
+with `Config.log_level`) opts in, after which client errors are
+logged through `log_wa_error` automatically.
+
+| Function / type | Notes |
+| --- | --- |
+| `ErrorKind` | `None`, `InvalidArgument`, `NotConnected`, `NotPaired`, `AlreadyPaired`, `Timeout`, `Transport`, `Protocol`, `Crypto`, `Store`, `Media`, `Server`, `Unknown` |
+| `WaError { kind, code, message }`, `no_error()`, `wa_error(kind, message)`, `wa_error_with_code(kind, code, message)` | Typed error value and constructors |
+| `error_is_none/is_kind/is_retryable(error)` | Checks; timeout, transport, and server errors are retryable |
+| `error_kind_name(kind)`, `error_kind_from_name(name)` | Stable kebab-case names, for example `not-connected` |
+| `error_kind_from_message(message)`, `wa_error_from_message(message)` | Classify existing string errors into a kind / `WaError` |
+| `error_describe(error) -> u8[>..]` | One-line form, for example `[timeout] message ack timed out` or `[server 515] stream error` |
+| `LogLevel` | `Debug`, `Info`, `Warn`, `Error`, `Off` |
+| `Logger { min_level, prefix }`, `default_logger()`, `logger_with_level(level)` | Logger value; default is off with prefix `goose-wa` |
+| `log_level_name/from_name/value(level)`, `logger_should_log(logger, level)`, `log_format(logger, level, message)` | Level helpers and pure line formatting (`[goose-wa warn] careful`) |
+| `set_logger(logger)`, `set_log_level(level)`, `current_logger()`, `current_log_level()`, `config_apply_logger(config)` | Process-wide logger state, one active logger per process like the client facade |
+| `log_line(level, message)`, `log_debug/info/warn/error(message)`, `log_wa_error(error)` | Emit when the level passes; each returns whether the line was printed |
+
+Implementation: `error_kind_from_message` at `errors.goose` line 102,
+`error_describe` at line 187, `logger_should_log` at `logger.goose`
+line 54, `log_line` at line 97.
 
 ### Client facade (`client/`)
 
@@ -635,6 +669,7 @@ functions taking `client: WaClient&` first, callable as
 | `wa_client_store_stats(client) -> StoreStats`, `wa_client_clear_store(client)` | Store counts; wipe the store while disconnected |
 | `wa_client_disconnect(client)` | Close the connection |
 | `wa_client_state/is_paired/is_connected/own_jid/own_lid/error(client)` | Accessors |
+| `wa_client_last_error(client) -> WaError`, `wa_client_set_wa_error(client, error)`, `wa_client_clear_error(client)` | Typed view of the last failure; setting an error also logs it when the logger is enabled |
 | `wa_client_send_text(client, phone, text)`, `wa_client_send_group_text(client, group, text)` | Text DM/group |
 | `wa_client_send_quoted`, `wa_client_send_group_quoted`, `wa_client_send_reaction`, `wa_client_send_group_reaction` | Quoted replies and reactions |
 | `wa_client_send_interactive`, `wa_client_send_group_interactive` | Button/list cards |
@@ -890,6 +925,8 @@ Lower-level building blocks, exposed for tests and advanced use:
 goose-wa/
 ├── goose_wa.goose          Package entry point; imports every module
 ├── config.goose            Library version and internal config defaults
+├── errors.goose            Typed WaError/ErrorKind, message classification
+├── logger.goose            Leveled logger, off by default, config-driven
 ├── client/                 WaClient facade: connect, pairing, send, media, group, presence, receive, store
 │   ├── client.goose, connect.goose, events.goose, pairing.goose
 │   └── send.goose, media.goose, group.goose, presence.goose, receive.goose, store.goose
@@ -995,9 +1032,10 @@ and store persistence (`lid_pn_test`), and QR payload/ref rotation,
 pairing node handling, logout node, store session/prekey/sender-key/
 LID management, and backup round trip with tamper rejection
 (`pairing_store_test`), and chat/media/group/presence/receipt/event
-type kinds and helpers (`types_test`), and library version, config
+type kinds and helpers (`types_test`), library version, config
 defaults, normalize/validate, and store-path helpers (`config_test`),
-all under `test/`.
+and typed error classification/describe plus logger levels, formatting,
+and config wiring (`errors_logger_test`), all under `test/`.
 Example: `goose run test/codec_test.goose` (codec implementation:
 `codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155)
 

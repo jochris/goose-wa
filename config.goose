@@ -31,6 +31,7 @@ struct Config {
     auto_reconnect:          bool      = true,
     auto_read_receipt:       bool      = false,
     auto_composing_presence: bool      = false,
+    log_level:               LogLevel  = LogLevel.Off,
 }
 
 fn library_name() -> u8[:] {

@@ -1,3 +1,5 @@
+import .errors;
+import .logger;
 import .config;
 import .client.client;
 import .client.connect;

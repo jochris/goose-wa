@@ -147,6 +147,28 @@ fn wa_client_own_lid(client: WaClient&) -> JID {
 
 fn wa_client_set_error(client: WaClient&, message: u8[:]) {
     client.last_error = message;
+    if message.len > 0 {
+        log_wa_error(wa_error_from_message(message));
+    }
+}
+
+fn wa_client_set_wa_error(client: WaClient&, error: WaError) {
+    client.last_error = error.message;
+    log_wa_error(error);
+}
+
+fn wa_client_last_error(client: WaClient&) -> WaError {
+    if client.last_error.len > 0 {
+        return wa_error_from_message(client.last_error);
+    }
+    if wa_client_active && wa_client_session.error.len > 0 {
+        return wa_error_from_message(wa_client_session.error);
+    }
+    return no_error();
+}
+
+fn wa_client_clear_error(client: WaClient&) {
+    client.last_error = "";
 }
 
 fn wa_client_require_connected(client: WaClient&) -> bool {
