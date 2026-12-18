@@ -20,6 +20,10 @@ struct IncomingText {
     sticker:                  StickerInfo,
     has_audio:                bool,
     audio:                    AudioInfo,
+    has_document:             bool         = false,
+    document:                 DocumentInfo = DocumentInfo {},
+    has_video:                bool         = false,
+    video:                    VideoInfo    = VideoInfo {},
     has_quote:                bool,
     quoted:                   QuotedMessage,
     has_reaction:             bool,
@@ -257,7 +261,7 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
     -> IncomingText, bool {
     var incoming = IncomingText {
         id:                       "", chat: JID { .. }, sender: JID { .. },
-        sender_pn: JID { .. }, sender_lid: JID { .. }, timestamp: 0,
+        sender_pn:                JID { .. }, sender_lid: JID { .. }, timestamp: 0,
         push_name:                "", enc_type: "", is_from_me: false, is_group: false,
         decrypted:                false, has_image: false, image: ImageInfo {},
         has_sticker:              false, sticker: StickerInfo {}, has_audio: false,
@@ -393,6 +397,24 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
             incoming.has_audio = true;
             incoming.audio = audio;
             incoming.decrypted = true;
+        }
+        var document = DocumentInfo {};
+        if parse_document_info(plaintext, document) {
+            incoming.has_document = true;
+            incoming.document = document;
+            incoming.decrypted = true;
+            if document.caption.len > 0 {
+                incoming.text = copy(document.caption);
+            }
+        }
+        var video = VideoInfo {};
+        if parse_video_info(plaintext, video) {
+            incoming.has_video = true;
+            incoming.video = video;
+            incoming.decrypted = true;
+            if video.caption.len > 0 {
+                incoming.text = copy(video.caption);
+            }
         }
         var quoted = QuotedMessage {};
         if parse_quoted_info(plaintext, quoted) {

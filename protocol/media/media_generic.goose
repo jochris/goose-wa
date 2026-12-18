@@ -10,7 +10,12 @@ struct UploadedMedia {
     file_sha256:     u8[..64],
     file_enc_sha256: u8[..64],
     file_length:     i64,
-    mimetype:        u8[..96],
+    mimetype:        u8[..128],
+    file_name:       u8[..512]  = "",
+    title:           u8[..512]  = "",
+    caption:         u8[..1024] = "",
+    page_count:      i64        = 0,
+    gif_playback:    bool       = false,
     width:           i64,
     height:          i64,
     seconds:         i64,
@@ -370,7 +375,7 @@ fn unwrap_wa_message(data: u8[:]) -> u8[>..], bool {
             }
         }
         var unwrapped = false;
-        let wrappers: i64[4] = [40, 37, 55, 59];
+        let wrappers: i64[5] = [40, 37, 55, 59, 53];
         for field in wrappers {
             let wrapper, wrapper_ok = proto_bytes_field(current, field);
             if !wrapper_ok { continue; }

@@ -4,7 +4,7 @@ A WhatsApp Web client library written in [Goose](https://goose-lang.dev),
 implementing the WhatsApp multi-device protocol from scratch: binary node
 codec, Noise handshake, pairing, Signal end-to-end encryption for direct
 messages, sender-key encryption for group messages, and encrypted media
-upload/download (image, sticker, and audio).
+upload/download (image, sticker, audio, document, and video).
 
 > **Status: alpha.** The protocol core works end to end against
 > `web.whatsapp.com` (pairing, reconnect login, direct text messages, and
@@ -26,6 +26,7 @@ upload/download (image, sticker, and audio).
 - [Group messages](#group-messages)
 - [Image media](#image-media)
 - [Sticker and audio media](#sticker-and-audio-media)
+- [Document and video media](#document-and-video-media)
 - [Quoted replies and reactions](#quoted-replies-and-reactions)
 - [Interactive buttons and lists](#interactive-buttons-and-lists)
 - [API reference](#api-reference)
@@ -57,7 +58,8 @@ upload/download (image, sticker, and audio).
 | Image media: encrypted upload, DM and group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified |
 | Sticker media: WebP upload, DM and group send, incoming parse, download/decrypt, EXIF pack/author metadata | Implemented, unit-tested and live-verified (DM) |
 | Audio media: Ogg/MP3/WAV/MP4/FLAC upload, audio and voice-note (PTT) DM/group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM voice note) |
-| Other media (video/document) | Not implemented |
+| Document media: encrypted upload, DM and group send with file name/mimetype/caption, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM and group) |
+| Video media: MP4/MOV/WebM/MKV/AVI/3GP/OGV upload, DM and group send with caption, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM and group) |
 | Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
 | Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
 | Polls, edits, revokes | Not implemented |
@@ -116,12 +118,13 @@ to it as `goose-wa-device.bin.signal.bin`.
    sends one test text message to a group (`--send <group-jid>`), or
    just listens, decrypting direct and group messages.
    Example: `goose run examples/group.goose -- goose-wa-device.bin 180 --list` (implementation: `get_joined_groups` at `protocol/group/group_message.goose` line 103, `send_group_text_message` at line 291)
-4. **Media: image, sticker, audio.** Sends a JPEG/PNG/GIF image, a WebP
-   sticker, or an audio/voice note to a DM or group, verifies the
-   uploaded copy by downloading it back, then listens and downloads
-   incoming media to `/tmp`. `--only-me` targets the joined group whose
-   subject is exactly "Only Me".
-   Example: `goose run examples/media.goose -- goose-wa-device.bin 60 --only-me photo.jpg "halo gambar"` (implementation: `send_image_message` at `protocol/media/dm_media.goose` line 61, `send_sticker_message` at `protocol/media/sticker_audio_send.goose` line 367, `send_audio_message` at line 422)
+4. **Media: image, sticker, audio, document, video.** Sends a
+   JPEG/PNG/GIF image, a WebP sticker, an audio/voice note, a document,
+   or a video to a DM or group, then listens and downloads incoming
+   media to `/tmp`. `--only-me` targets the joined group whose subject
+   is exactly "Only Me"; document and video modes take an optional
+   caption after the file path.
+   Example: `goose run examples/media.goose -- goose-wa-device.bin 60 --only-me photo.jpg "halo gambar"` (implementation: `send_image_message` at `protocol/media/dm_media.goose` line 61, `send_sticker_message` at `protocol/media/sticker_audio_send.goose` line 367, `send_audio_message` at line 422, `send_document_message` at `protocol/media/document_video_send.goose` line 6, `send_video_message` at line 65)
 5. **Quoted reply, reaction, sticker metadata.** Sends a text, a quoted
    reply to it, a reaction to it, and a sticker carrying EXIF
    pack/author metadata, in a DM (`--dm`) or group (`--only-me` /
@@ -261,16 +264,21 @@ with fields `id`, `chat` (the group JID for group messages), `sender`
 `sender_lid` (the sender resolved through the automatic LID/PN
 cache, empty when unknown), `is_from_me`,
 `is_group`, `decrypted`, `has_image` / `image`, `has_sticker` /
-`sticker`, `has_audio` / `audio`, `has_quote` / `quoted`,
+`sticker`, `has_audio` / `audio`, `has_document` / `document`,
+`has_video` / `video`, `has_quote` / `quoted`,
 `has_reaction` / `reaction`, `interactive_response` (the parsed
-button/list click), and `text` (the text, or the image caption).
+button/list click), and `text` (the text, or the image/document/video caption).
 
 Text extraction covers conversation text, extended text, device-sent
 wrappers, and the ephemeral/view-once wrappers. Image messages set
 `has_image`, fill `image` (URL, direct path, mimetype, caption, media
 key, file hashes, length, dimensions), and copy the caption into
 `text`. Sticker and audio messages set `has_sticker` / `has_audio` and
-fill `sticker` / `audio` the same way. Quoted replies set `has_quote`
+fill `sticker` / `audio` the same way. Document and video messages
+set `has_document` / `has_video` and fill `document` / `video` (URL,
+direct path, mimetype, caption, media key, hashes, length, plus file
+name/title/page count or duration/dimensions/GIF playback), copying
+the caption into `text`. Quoted replies set `has_quote`
 and fill `quoted` (stanza id, participant, remote JID, quoted text);
 reactions set `has_reaction` and fill `reaction` (target id/chat/
 participant, from-me flag, emoji text, sender timestamp). Other message
@@ -436,6 +444,41 @@ rewrite before upload.
 `sticker_metadata(pack_name, publisher, emojis)` takes a
 comma-separated emoji list; the pack id defaults to
 `publisher/pack_name` unless `StickerMetadata.pack_id` is set directly.
+
+## Document and video media
+
+Documents use HKDF info `WhatsApp Document Keys` and upload to
+`/mms/document/<token>`. They travel as a `DocumentMessage` protobuf
+(waE2E field 7) with `mediatype="document"` on the enc node. The file
+name is required; an empty mimetype is detected from the file header
+and extension (PDF, Office formats, archives, text, and more, falling
+back to `application/octet-stream`), and an explicit mimetype always
+wins. A caption travels in the document-with-caption wrapper (waE2E
+field 53) so clients render it under the file; `page_count` is
+optional. Implementation: `send_document_message` at
+`protocol/media/document_video_send.goose` line 6 and
+`send_group_document_message` at line 35.
+
+Videos use HKDF info `WhatsApp Video Keys` and upload to
+`/mms/video/<token>`. They travel as a `VideoMessage` protobuf (waE2E
+field 9) with `mediatype="video"` on the enc node. MP4, MOV, WebM,
+MKV, AVI, 3GP, and OGV are detected from the file header or extension;
+an explicit mimetype always wins. For MP4/MOV, duration and dimensions
+are read from the `mvhd`/`tkhd` boxes when the caller passes 0, and
+`gif_playback` marks the video as a looping GIF-style clip.
+Implementation: `send_video_message` at
+`protocol/media/document_video_send.goose` line 65 and
+`send_group_video_message` at line 95; MP4 metadata parsing is
+`mp4_video_metadata` at `protocol/media/document_video.goose` line 197.
+
+Incoming documents and videos arrive through
+`handle_incoming_message` as `incoming.document` / `incoming.video`.
+Download and decrypt them with `download_document_media` /
+`download_video_media` and a fresh `MediaConnection`; hashes and the
+truncated HMAC are verified before the plaintext is returned. The
+media example downloads incoming documents under their original file
+name and videos with an extension matching the mimetype, both to
+`/tmp`. No JPEG thumbnail is generated yet for either type.
 
 ## Quoted replies and reactions
 
@@ -655,6 +698,21 @@ Not yet wired to the protocol; provided for API shape only.
 | `send_sticker_message_with_metadata(..., recipient_phone, plaintext, metadata) -> SendMediaResult, bool` | Tag with EXIF metadata, upload, send to a DM |
 | `send_group_sticker_message_with_metadata(..., group, plaintext, metadata) -> SendMediaResult, bool` | Same, to a group via sender key |
 
+### Document and video media (`protocol/media/document_video.goose`, `protocol/media/document_video_send.goose`)
+
+| Function / type | Notes |
+| --- | --- |
+| `send_document_message(transport, session, pending, ids, device, store, store_path, recipient_phone, plaintext, file_name, mimetype, caption, page_count) -> SendMediaResult, bool` | Upload a document, then send to a DM and wait for the ack; empty mimetype is auto-detected |
+| `send_group_document_message(transport, session, pending, ids, device, store, store_path, group, plaintext, file_name, mimetype, caption, page_count) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `send_video_message(transport, session, pending, ids, device, store, store_path, recipient_phone, plaintext, file_name, mimetype, caption, seconds, width, height, gif_playback) -> SendMediaResult, bool` | Upload a video, then send to a DM; 0 seconds/width/height are derived from MP4/MOV metadata |
+| `send_group_video_message(transport, session, pending, ids, device, store, store_path, group, plaintext, file_name, mimetype, caption, seconds, width, height, gif_playback) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `upload_document_media(connection, plaintext, file_name, mimetype, caption, page_count)`, `download_document_media(connection, document)` | Encrypted document upload/download (document media keys) |
+| `upload_video_media(connection, plaintext, file_name, mimetype, caption, seconds, width, height, gif_playback)`, `download_video_media(connection, video)` | Encrypted video upload/download (video media keys) |
+| `parse_document_info(data, document) -> bool`, `parse_video_info(data, video) -> bool` | Extract `DocumentInfo` / `VideoInfo` from a decrypted waE2E message, including the document-with-caption wrapper |
+| `wa_document_message_bytes(uploaded)`, `wa_video_message_bytes(uploaded)` | Build the waE2E document/video protobufs |
+| `document_mimetype(data, file_name)`, `video_mimetype(data, file_name)`, `mp4_video_metadata(data)` | Header/extension detection and MP4 duration/dimensions |
+| `DocumentInfo`, `VideoInfo` | Incoming document/video descriptors; also filled on `SendMediaResult.document` / `.video` |
+
 ### Quoted replies and reactions (`protocol/message/quote_reaction.goose`)
 
 | Function / type | Notes |
@@ -742,10 +800,11 @@ goose-wa/
 │   │   └── quote_reaction.goose, interactive.goose
 │   ├── group/              Group info/list, group text sending, retry receipts
 │   │   └── group_message.goose, retry_receipt.goose
-│   ├── media/              Image/sticker/audio media upload, download, sending, metadata
+│   ├── media/              Image/sticker/audio/document/video media upload, download, sending, metadata
 │   │   ├── http_client.goose, media.goose, media_generic.goose
 │   │   ├── dm_media.goose, group_media.goose
-│   │   └── sticker_audio.goose, sticker_audio_send.goose, sticker_metadata.goose
+│   │   ├── sticker_audio.goose, sticker_audio_send.goose, sticker_metadata.goose
+│   │   └── document_video.goose, document_video_send.goose
 │   └── identity/           LID to phone-number mapping and USync device lists
 │       └── lid_pn.goose, usync.goose
 ├── store/
@@ -760,7 +819,7 @@ goose-wa/
 │   ├── pair.goose          Pairing code and reconnect login
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
-│   ├── media.goose         Send image/sticker/audio media, listen and download incoming media
+│   ├── media.goose         Send image/sticker/audio/document/video media, listen and download incoming media
 │   ├── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
 │   └── interactive.goose   Send button/list card, listen for clicks
 └── test/                   Executable tests (see below)
@@ -782,7 +841,7 @@ one.
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
 | `examples/quote_reaction.goose` | `goose run examples/quote_reaction.goose -- [identity-file] [wait-seconds] [--dm <phone> <webp> \| --only-me <webp> \| --send <group-jid> <webp>]` | Sends a text, a quoted reply, a reaction, and an EXIF-tagged sticker, then listens |
 | `examples/interactive.goose` | `goose run examples/interactive.goose -- [identity-file] [wait-seconds] [--dm <phone> \| --only-me \| --send <group-jid>]` | Sends a quick-reply button and single-select list card, then listens and prints clicks |
-| `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption] \| --dm <phone> <image> [caption] \| --dm-sticker <phone> <webp> \| --dm-audio <phone> <audio> [seconds] \| --dm-voice <phone> <ogg> [seconds] \| --only-me-sticker <webp> \| --only-me-audio <audio> [seconds] \| --only-me-voice <ogg> [seconds] \| --send-sticker <group-jid> <webp> \| --send-audio <group-jid> <audio> [seconds] \| --send-voice <group-jid> <ogg> [seconds]]` | Sends image/sticker/audio media to a DM or group, then listens and downloads incoming media to `/tmp` |
+| `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption] \| --dm <phone> <image> [caption] \| --dm-sticker <phone> <webp> \| --dm-audio <phone> <audio> [seconds] \| --dm-voice <phone> <ogg> [seconds] \| --dm-document <phone> <file> [caption] \| --dm-video <phone> <video> [caption] \| --only-me-sticker <webp> \| --only-me-audio <audio> [seconds] \| --only-me-voice <ogg> [seconds] \| --only-me-document <file> [caption] \| --only-me-video <video> [caption] \| --send-sticker <group-jid> <webp> \| --send-audio <group-jid> <audio> [seconds] \| --send-voice <group-jid> <ogg> [seconds] \| --send-document <group-jid> <file> [caption] \| --send-video <group-jid> <video> [caption]]` | Sends image/sticker/audio/document/video media to a DM or group, then listens and downloads incoming media to `/tmp` |
 
 All examples default to `goose-wa-device.bin` as the identity file and
 keep the signal store next to it as `goose-wa-device.bin.signal.bin`.
@@ -798,7 +857,8 @@ store round trip (`signal_test`), group sender keys, store v1/v2,
 `phash`, and group parsing (`sender_key_test`), image dimensions,
 media encrypt/decrypt, protobuf, and HTTP helpers (`media_test`),
 WebP/audio headers and sticker/audio encrypt and protobuf
-(`sticker_audio_test`), sticker EXIF metadata and quoted reply /
+(`sticker_audio_test`), document/video mimetype detection, MP4
+metadata, encrypt and protobuf (`document_video_test`), sticker EXIF metadata and quoted reply /
 reaction protobuf (`quote_reaction_test`), and button/list params,
 interactive protobuf, click parse, and the biz node
 (`interactive_test`), and automatic LID/PN mapping, stanza harvest,

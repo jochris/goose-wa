@@ -132,6 +132,76 @@ fn download_incoming_audio(transport: goose_wa::Transport&,
           " path=", path);
 }
 
+fn download_incoming_document(transport: goose_wa::Transport&,
+                              session: goose_wa::NoiseSession&,
+                              pending: goose_wa::PendingNodes&,
+                              ids:     goose_wa::RequestIds&,
+                              incoming: goose_wa::IncomingText&) {
+    var connection = goose_wa::MediaConnection {};
+    if !goose_wa::query_media_connection(
+        transport, session, pending, ids, connection) {
+        print("document download media query failed: ", session.error);
+        return;
+    }
+    let plaintext, error, download_ok =
+        goose_wa::download_document_media(connection, incoming.document);
+    if !download_ok {
+        print("document download failed: ", error);
+        return;
+    }
+    var path: u8[>..] = [];
+    path.append("/tmp/goose-wa-incoming-");
+    path.append(incoming.id);
+    path.push('-');
+    path.append(incoming.document.file_name);
+    if !write_file_atomic(path, plaintext) {
+        print("document download could not be saved");
+        return;
+    }
+    print("document downloaded bytes=", plaintext.len,
+          " file_name=", incoming.document.file_name,
+          " mimetype=", incoming.document.mimetype,
+          " caption=", incoming.document.caption,
+          " path=", path);
+}
+
+fn download_incoming_video(transport: goose_wa::Transport&,
+                           session: goose_wa::NoiseSession&,
+                           pending: goose_wa::PendingNodes&,
+                           ids:     goose_wa::RequestIds&,
+                           incoming: goose_wa::IncomingText&) {
+    var connection = goose_wa::MediaConnection {};
+    if !goose_wa::query_media_connection(
+        transport, session, pending, ids, connection) {
+        print("video download media query failed: ", session.error);
+        return;
+    }
+    let plaintext, error, download_ok =
+        goose_wa::download_video_media(connection, incoming.video);
+    if !download_ok {
+        print("video download failed: ", error);
+        return;
+    }
+    var path: u8[>..] = [];
+    path.append("/tmp/goose-wa-incoming-");
+    path.append(incoming.id);
+    if incoming.video.mimetype == "video/quicktime" { path.append(".mov"); }
+    else if incoming.video.mimetype == "video/webm" { path.append(".webm"); }
+    else if incoming.video.mimetype == "video/x-matroska" { path.append(".mkv"); }
+    else { path.append(".mp4"); }
+    if !write_file_atomic(path, plaintext) {
+        print("video download could not be saved");
+        return;
+    }
+    print("video downloaded bytes=", plaintext.len,
+          " seconds=", incoming.video.seconds,
+          " width=", incoming.video.width,
+          " height=", incoming.video.height,
+          " mimetype=", incoming.video.mimetype,
+          " caption=", incoming.video.caption,
+          " path=", path);
+}
+
 fn handle_node(transport: goose_wa::Transport&,
                session: goose_wa::NoiseSession&,
                pending: goose_wa::PendingNodes&,
@@ -150,7 +220,9 @@ fn handle_node(transport: goose_wa::Transport&,
               " decrypted=", incoming.decrypted,
               " has_image=", incoming.has_image,
               " has_sticker=", incoming.has_sticker,
-              " has_audio=", incoming.has_audio);
+              " has_audio=", incoming.has_audio,
+              " has_document=", incoming.has_document,
+              " has_video=", incoming.has_video);
         if incoming.has_image {
             download_incoming(transport, session, pending, ids, incoming);
         }
@@ -162,8 +234,17 @@ fn handle_node(transport: goose_wa::Transport&,
             download_incoming_audio(
                 transport, session, pending, ids, incoming);
         }
+        if incoming.has_document {
+            download_incoming_document(
+                transport, session, pending, ids, incoming);
+        }
+        if incoming.has_video {
+            download_incoming_video(
+                transport, session, pending, ids, incoming);
+        }
         if !incoming.has_image && !incoming.has_sticker &&
-           !incoming.has_audio && incoming.decrypted && incoming.text.len > 0 {
+           !incoming.has_audio && !incoming.has_document &&
+           !incoming.has_video && incoming.decrypted && incoming.text.len > 0 {
             print("message text: ", incoming.text);
         }
         return;
@@ -326,6 +407,16 @@ fn send_dm_image(transport: goose_wa::Transport&,
     return result.ack_error == 0;
 }
 
+fn base_name(path: u8[:]) -> u8[>..] {
+    var start: i64 = 0;
+    for i in path.len {
+        if path[i] == '/' { start = i + 1; }
+    }
+    var out: u8[>..] = [];
+    out.append(path[start..]);
+    return out;
+}
+
 fn print_typed_result(label: u8[:],
                       result: goose_wa::SendMediaResult&) {
     print(label, " sent id=", result.id,
@@ -340,7 +431,47 @@ fn print_typed_result(label: u8[:],
           " height=", result.uploaded.height,
           " seconds=", result.uploaded.seconds,
           " ptt=", result.uploaded.ptt,
-          " mimetype=", result.uploaded.mimetype);
+          " mimetype=", result.uploaded.mimetype,
+          " file_name=", result.uploaded.file_name,
+          " caption=", result.uploaded.caption);
+}
+
+fn verify_uploaded_download(transport: goose_wa::Transport&,
+                            session: goose_wa::NoiseSession&,
+                            pending: goose_wa::PendingNodes&,
+                            ids:     goose_wa::RequestIds&,
+                            result:  goose_wa::SendMediaResult&,
+                            plaintext: u8[:]) {
+    if result.media_type != "document" && result.media_type != "video" {
+        return;
+    }
+    var connection = goose_wa::MediaConnection {};
+    if !goose_wa::query_media_connection(
+        transport, session, pending, ids, connection) {
+        print("uploaded download media query failed: ", session.error);
+        return;
+    }
+    var downloaded: u8[>..] = [];
+    var error:      u8[>..] = [];
+    var download_ok = false;
+    if result.media_type == "document" {
+        downloaded, error, download_ok =
+            goose_wa::download_document_media(connection, result.document);
+    } else {
+        downloaded, error, download_ok =
+            goose_wa::download_video_media(connection, result.video);
+    }
+    if !download_ok {
+        print("uploaded ", result.media_type, " download failed: ", error);
+        return;
+    }
+    let hash, hash_ok = goose_wa::sha256(downloaded);
+    var hash_text: u8[>..] = [];
+    if hash_ok { hash_text.append(goose_wa::hex_encode_upper(hash)); }
+    print("uploaded ", result.media_type,
+          " download verified bytes=", downloaded.len,
+          " matches=", downloaded == plaintext,
+          " sha256=", hash_text);
 }
 
 fn send_typed_dm(transport: goose_wa::Transport&,
@@ -349,7 +480,7 @@ fn send_typed_dm(transport: goose_wa::Transport&,
                  device:    goose_wa::DeviceIdentity,
                  store:     goose_wa::SignalStore&, store_path: u8[:],
                  recipient: u8[:], path: u8[:], kind: u8[:],
-                 seconds: i64) -> bool {
+                 seconds: i64, caption: u8[:]) -> bool {
     var plaintext: u8[>..] = [];
     if !read_file(path, plaintext) {
         print("media file could not be read: ", path);
@@ -361,6 +492,14 @@ fn send_typed_dm(transport: goose_wa::Transport&,
         result, send_ok = goose_wa::send_sticker_message(
             transport, session, pending, ids, device, store, store_path,
             recipient, plaintext);
+    } else if kind == "document" {
+        result, send_ok = goose_wa::send_document_message(
+            transport, session, pending, ids, device, store, store_path,
+            recipient, plaintext, base_name(path), "", caption, 0);
+    } else if kind == "video" {
+        result, send_ok = goose_wa::send_video_message(
+            transport, session, pending, ids, device, store, store_path,
+            recipient, plaintext, base_name(path), "", caption, seconds, 0, 0, false);
     } else {
         result, send_ok = goose_wa::send_audio_message(
             transport, session, pending, ids, device, store, store_path,
@@ -371,6 +510,8 @@ fn send_typed_dm(transport: goose_wa::Transport&,
         print("dm ", kind, " send failed: ", session.error);
         return false;
     }
+    verify_uploaded_download(
+        transport, session, pending, ids, result, plaintext);
     var label: u8[>..] = [];
     label.append("dm ");
     label.append(kind);
@@ -385,7 +526,7 @@ fn send_typed_group(transport: goose_wa::Transport&,
                     device:  goose_wa::DeviceIdentity,
                     store:   goose_wa::SignalStore&, store_path: u8[:],
                     group:   goose_wa::JID, path: u8[:], kind: u8[:],
-                    seconds: i64) -> bool {
+                    seconds: i64, caption: u8[:]) -> bool {
     var plaintext: u8[>..] = [];
     if !read_file(path, plaintext) {
         print("media file could not be read: ", path);
@@ -397,6 +538,14 @@ fn send_typed_group(transport: goose_wa::Transport&,
         result, send_ok = goose_wa::send_group_sticker_message(
             transport, session, pending, ids, device, store, store_path,
             group, plaintext);
+    } else if kind == "document" {
+        result, send_ok = goose_wa::send_group_document_message(
+            transport, session, pending, ids, device, store, store_path,
+            group, plaintext, base_name(path), "", caption, 0);
+    } else if kind == "video" {
+        result, send_ok = goose_wa::send_group_video_message(
+            transport, session, pending, ids, device, store, store_path,
+            group, plaintext, base_name(path), "", caption, seconds, 0, 0, false);
     } else {
         result, send_ok = goose_wa::send_group_audio_message(
             transport, session, pending, ids, device, store, store_path,
@@ -407,6 +556,8 @@ fn send_typed_group(transport: goose_wa::Transport&,
         print("group ", kind, " send failed: ", session.error);
         return false;
     }
+    verify_uploaded_download(
+        transport, session, pending, ids, result, plaintext);
     var label: u8[>..] = [];
     label.append("group ");
     label.append(kind);
@@ -465,52 +616,77 @@ fn main() {
         }
         if (argument == "--only-me-sticker" ||
             argument == "--only-me-audio" ||
+            argument == "--only-me-document" ||
+            argument == "--only-me-video" ||
             argument == "--only-me-voice") && i < arg_count() {
             only_me = true;
             if argument == "--only-me-sticker" { media_kind = []; media_kind.append("sticker"); }
             else if argument == "--only-me-voice" { media_kind = []; media_kind.append("voice"); }
+            else if argument == "--only-me-document" { media_kind = []; media_kind.append("document"); }
+            else if argument == "--only-me-video" { media_kind = []; media_kind.append("video"); }
             else { media_kind = []; media_kind.append("audio"); }
             arg(i, image_path);
             i += 1;
             if i < arg_count() {
-                var seconds_text: u8[>..] = [];
-                arg(i, seconds_text);
-                let parsed_seconds, seconds_ok = parse_int(seconds_text);
-                if seconds_ok { audio_seconds = parsed_seconds; }
+                if media_kind == "document" || media_kind == "video" {
+                    caption = [];
+                    arg(i, caption);
+                } else {
+                    var seconds_text: u8[>..] = [];
+                    arg(i, seconds_text);
+                    let parsed_seconds, seconds_ok = parse_int(seconds_text);
+                    if seconds_ok { audio_seconds = parsed_seconds; }
+                }
                 i += 1;
             }
             continue;
         }
         if (argument == "--dm-sticker" || argument == "--dm-audio" ||
+            argument == "--dm-document" || argument == "--dm-video" ||
             argument == "--dm-voice") && i + 1 < arg_count() {
             if argument == "--dm-sticker" { media_kind = []; media_kind.append("sticker"); }
             else if argument == "--dm-voice" { media_kind = []; media_kind.append("voice"); }
+            else if argument == "--dm-document" { media_kind = []; media_kind.append("document"); }
+            else if argument == "--dm-video" { media_kind = []; media_kind.append("video"); }
             else { media_kind = []; media_kind.append("audio"); }
             arg(i, dm_to);
             arg(i + 1, image_path);
             i += 2;
             if i < arg_count() {
-                var seconds_text: u8[>..] = [];
-                arg(i, seconds_text);
-                let parsed_seconds, seconds_ok = parse_int(seconds_text);
-                if seconds_ok { audio_seconds = parsed_seconds; }
+                if media_kind == "document" || media_kind == "video" {
+                    caption = [];
+                    arg(i, caption);
+                } else {
+                    var seconds_text: u8[>..] = [];
+                    arg(i, seconds_text);
+                    let parsed_seconds, seconds_ok = parse_int(seconds_text);
+                    if seconds_ok { audio_seconds = parsed_seconds; }
+                }
                 i += 1;
             }
             continue;
         }
         if (argument == "--send-sticker" || argument == "--send-audio" ||
+            argument == "--send-document" || argument == "--send-video" ||
             argument == "--send-voice") && i + 1 < arg_count() {
             if argument == "--send-sticker" { media_kind = []; media_kind.append("sticker"); }
             else if argument == "--send-voice" { media_kind = []; media_kind.append("voice"); }
+            else if argument == "--send-document" { media_kind = []; media_kind.append("document"); }
+            else if argument == "--send-video" { media_kind = []; media_kind.append("video"); }
             else { media_kind = []; media_kind.append("audio"); }
             arg(i, send_to);
             arg(i + 1, image_path);
             i += 2;
             if i < arg_count() {
-                var seconds_text: u8[>..] = [];
-                arg(i, seconds_text);
-                let parsed_seconds, seconds_ok = parse_int(seconds_text);
-                if seconds_ok { audio_seconds = parsed_seconds; }
+                if media_kind == "document" || media_kind == "video" {
+                    caption = [];
+                    arg(i, caption);
+                } else {
+                    var seconds_text: u8[>..] = [];
+                    arg(i, seconds_text);
+                    let parsed_seconds, seconds_ok = parse_int(seconds_text);
+                    if seconds_ok { audio_seconds = parsed_seconds; }
+                }
                 i += 1;
             }
             continue;
@@ -625,7 +801,7 @@ fn main() {
                     sent = send_typed_group(
                         transport, session, pending, ids, device, store,
                         store_path, group, image_path, media_kind,
-                        audio_seconds);
+                        audio_seconds, caption);
                 }
             }
         } else if dm_to.len > 0 {
@@ -637,7 +813,7 @@ fn main() {
                 sent = send_typed_dm(
                     transport, session, pending, ids, device, store,
                     store_path, dm_to, image_path, media_kind,
-                    audio_seconds);
+                    audio_seconds, caption);
             }
         } else if send_to.len > 0 {
             let group, group_ok = goose_wa::parse_jid(send_to);
@@ -653,7 +829,7 @@ fn main() {
                     sent = send_typed_group(
                         transport, session, pending, ids, device, store,
                         store_path, group, image_path, media_kind,
-                        audio_seconds);
+                        audio_seconds, caption);
                 }
             }
         }

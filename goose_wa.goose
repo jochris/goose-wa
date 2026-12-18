@@ -24,6 +24,8 @@ import .protocol.group.retry_receipt;
 import .protocol.identity.lid_pn;
 import .protocol.identity.usync;
 import .protocol.media.dm_media;
+import .protocol.media.document_video;
+import .protocol.media.document_video_send;
 import .protocol.media.group_media;
 import .protocol.media.http_client;
 import .protocol.media.media;

@@ -16,6 +16,8 @@ struct SendMediaResult {
     uploaded:        UploadedMedia,
     sticker:         StickerInfo,
     audio:           AudioInfo,
+    document:        DocumentInfo = DocumentInfo {},
+    video:           VideoInfo    = VideoInfo {},
 }
 
 fn empty_send_media_result(media_type: u8[:]) -> SendMediaResult {
@@ -53,6 +55,29 @@ fn fill_send_media_info(result: SendMediaResult&) {
     result.audio.file_length = result.uploaded.file_length;
     result.audio.seconds = result.uploaded.seconds;
     result.audio.ptt = result.uploaded.ptt;
+    result.document.url = result.uploaded.url;
+    result.document.direct_path = result.uploaded.direct_path;
+    result.document.mimetype = result.uploaded.mimetype;
+    result.document.title = result.uploaded.title;
+    result.document.file_name = result.uploaded.file_name;
+    result.document.caption = result.uploaded.caption;
+    result.document.media_key = result.uploaded.media_key;
+    result.document.file_sha256 = result.uploaded.file_sha256;
+    result.document.file_enc_sha256 = result.uploaded.file_enc_sha256;
+    result.document.file_length = result.uploaded.file_length;
+    result.document.page_count = result.uploaded.page_count;
+    result.video.url = result.uploaded.url;
+    result.video.direct_path = result.uploaded.direct_path;
+    result.video.mimetype = result.uploaded.mimetype;
+    result.video.caption = result.uploaded.caption;
+    result.video.media_key = result.uploaded.media_key;
+    result.video.file_sha256 = result.uploaded.file_sha256;
+    result.video.file_enc_sha256 = result.uploaded.file_enc_sha256;
+    result.video.file_length = result.uploaded.file_length;
+    result.video.seconds = result.uploaded.seconds;
+    result.video.width = result.uploaded.width;
+    result.video.height = result.uploaded.height;
+    result.video.gif_playback = result.uploaded.gif_playback;
 }
 
 fn encrypt_typed_media_for_devices(tree: BinaryNodeTree&,
