@@ -50,7 +50,7 @@ media upload/download.
 | Privacy tokens (`tctoken`), stanza acks, delivery receipts, retry receipts | Implemented, live-verified |
 | Group info and joined-group list (`w:g2`) | Implemented, live-verified |
 | Group text messages: sender-key distribution, `skmsg` encrypt/decrypt, skipped keys, participant list hash | Implemented, unit-tested (incl. cross-checked against libsignal) and live-verified |
-| Image media: encrypted upload, group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified |
+| Image media: encrypted upload, DM and group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified |
 | Other media (video/audio/document/sticker) | Not implemented |
 | Reactions, polls, edits, revokes, quoted/context info | Not implemented (incoming text extraction only) |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
@@ -755,7 +755,7 @@ libsignal.
 
 ## Limitations
 
-- Image media only (JPEG/PNG/GIF, group send; incoming images parse
+- Image media only (JPEG/PNG/GIF, DM and group send; incoming images parse
   and download in DMs and groups). No video/audio/document/sticker
   media, JPEG thumbnails, reactions, polls, edits/revokes, location,
   contacts, or interactive messages. Other incoming non-text messages

@@ -14,6 +14,7 @@ import .protocol.codec.token_single;
 import .protocol.compression;
 import .protocol.connection;
 import .protocol.crypto;
+import .protocol.dm_media;
 import .protocol.group_media;
 import .protocol.group_message;
 import .protocol.http_client;

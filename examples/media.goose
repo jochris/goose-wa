@@ -214,11 +214,45 @@ fn send_image(transport: goose_wa::Transport&,
     return result.ack_error == 0;
 }
 
+fn send_dm_image(transport: goose_wa::Transport&,
+                 session: goose_wa::NoiseSession&,
+                 pending: goose_wa::PendingNodes&, ids: goose_wa::RequestIds&,
+                 device:  goose_wa::DeviceIdentity,
+                 store:   goose_wa::SignalStore&, store_path: u8[:],
+                 recipient: u8[:], image_path: u8[:], caption: u8[:])
+    -> bool {
+    var plaintext: u8[>..] = [];
+    if !read_file(image_path, plaintext) {
+        print("image file could not be read: ", image_path);
+        return false;
+    }
+    let result, send_ok = goose_wa::send_image_message(
+        transport, session, pending, ids, device, store, store_path,
+        recipient, plaintext, caption);
+    goose_wa::save_signal_store(store_path, store);
+    if !send_ok {
+        print("dm image send failed: ", session.error);
+        return false;
+    }
+    print("dm image sent id=", result.id,
+          " ack_error=", result.ack_error,
+          " ack_t=", result.ack_time,
+          " participants=", result.participants,
+          " pkmsg=", result.pkmsg_count,
+          " chat_is_lid=", result.chat_is_lid,
+          " bytes=", result.file_length,
+          " width=", result.width,
+          " height=", result.height,
+          " mimetype=", result.mimetype);
+    return result.ack_error == 0;
+}
+
 fn main() {
     var identity_path: u8[>..] = [];
     identity_path.append("goose-wa-device.bin");
     var wait_seconds: i64 = 60;
     var only_me = false;
+    var dm_to: u8[>..] = [];
     var send_to:    u8[>..] = [];
     var image_path: u8[>..] = [];
     var caption:    u8[>..] = [];
@@ -233,6 +267,16 @@ fn main() {
             only_me = true;
             arg(i, image_path);
             i += 1;
+            if i < arg_count() {
+                arg(i, caption);
+                i += 1;
+            }
+            continue;
+        }
+        if argument == "--dm" && i + 1 < arg_count() {
+            arg(i, dm_to);
+            arg(i + 1, image_path);
+            i += 2;
             if i < arg_count() {
                 arg(i, caption);
                 i += 1;
@@ -355,6 +399,10 @@ fn main() {
                     transport, session, pending, ids, device, store,
                     store_path, group, image_path, caption);
             }
+        } else if dm_to.len > 0 {
+            sent = send_dm_image(
+                transport, session, pending, ids, device, store,
+                store_path, dm_to, image_path, caption);
         } else if send_to.len > 0 {
             let group, group_ok = goose_wa::parse_jid(send_to);
             if !group_ok || group.server != "g.us" {
