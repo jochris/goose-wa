@@ -27,6 +27,7 @@ upload/download (image, sticker, and audio).
 - [Image media](#image-media)
 - [Sticker and audio media](#sticker-and-audio-media)
 - [Quoted replies and reactions](#quoted-replies-and-reactions)
+- [Interactive buttons and lists](#interactive-buttons-and-lists)
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
 - [Examples](#examples)
@@ -57,6 +58,7 @@ upload/download (image, sticker, and audio).
 | Audio media: Ogg/MP3/WAV/MP4/FLAC upload, audio and voice-note (PTT) DM/group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM voice note) |
 | Other media (video/document) | Not implemented |
 | Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
+| Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
 | Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -184,6 +186,16 @@ goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 \
     --dm 6281234567890 sticker.webp
 goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 \
     --only-me sticker.webp
+```
+
+### 6. Interactive buttons and list
+
+```sh
+# Send a native-flow card with a quick-reply button and a single
+# select list, then listen and print clicks:
+goose run examples/interactive.goose -- goose-wa-device.bin 60 \
+    --dm 6281234567890
+goose run examples/interactive.goose -- goose-wa-device.bin 60 --only-me
 ```
 
 ## Concepts
@@ -585,6 +597,51 @@ Both return `SendMediaResult` with `media_type` `"quote"` or
 reactions are parsed by `handle_incoming_message` into
 `incoming.quoted` / `incoming.reaction`.
 
+## Interactive buttons and lists
+
+An interactive card is a native-flow `InteractiveMessage` (waE2E
+field 45) wrapped in a view-once message (field 37) with
+`MessageContextInfo` device-list metadata version 2. The stanza must
+also carry the companion `biz` node
+(`interactive type="native_flow" v="1"` containing
+`native_flow v="9" name="mixed"`); without it WhatsApp silently
+drops the message even though the server acks it. The send functions
+attach that node for both DMs and groups.
+
+Buttons are native-flow entries with a name and a JSON params string.
+Helpers build the two common kinds:
+
+```goose
+var buttons: goose_wa::InteractiveButton[>..] = [];
+buttons.push(goose_wa::quick_reply_button("test", "test"));
+let section = goose_wa::list_section("test", [
+    goose_wa::list_row("test", "test", "test"),
+]);
+buttons.push(goose_wa::single_select_button("test", [section]));
+let result, ok = goose_wa::send_interactive_message(
+    transport, session, pending, ids, device, store, store_path,
+    "6281234567890", "test", "test", buttons);
+// or send_group_interactive_message(..., group_jid, "test", "test",
+//                                   buttons)
+```
+
+`quick_reply_button(display_text, id)` sends
+`{"display_text": ..., "id": ...}`; `single_select_button(title,
+sections)` sends `{"title": ..., "sections": [{"title": ...,
+"rows": [{"title": ..., "description": ..., "id": ...}]}]}` with at
+most 16 rows per section. `native_flow_button(name, params_json)`
+passes any other native-flow button through unchanged. The result is
+a `SendMediaResult` with `media_type` `"interactive"`.
+
+Clicks come back as `InteractiveResponseMessage` (field 48) whose
+native-flow `paramsJSON` carries the chosen `id`; legacy
+`ButtonsResponseMessage` (field 43) and `ListResponseMessage`
+(field 39) clicks are parsed too. `handle_incoming_message` fills
+`incoming.interactive_response` (`kind`, `name`, `id`,
+`display_text`, `params_json`, `version`) and copies the chosen id
+into `incoming.text`, so command dispatch can treat a click like a
+typed command.
+
 
 ## API reference
 
@@ -756,6 +813,20 @@ Not yet wired to the protocol; provided for API shape only.
 | `wa_quoted_text_message_bytes(text, quoted)`, `wa_reaction_message_bytes(chat, sender, from_me, target_id, reaction, timestamp_ms)`, `wa_context_info_bytes(quoted)`, `wa_message_key_bytes(chat, sender, from_me, target_id)` | Build the waE2E protobufs |
 | `QuotedMessage`, `ReactionInfo` | Quote/reaction descriptors (see above) |
 
+### Interactive buttons and lists (`protocol/interactive.goose`)
+
+| Function / type | Notes |
+| --- | --- |
+| `quick_reply_button(display_text, id) -> InteractiveButton` | Native-flow quick-reply button |
+| `list_row(title, description, id) -> ListRow`, `list_section(title, rows) -> ListSection` | Single-select list building blocks, max 16 rows per section |
+| `single_select_button(title, sections) -> InteractiveButton` | Native-flow single-select list button |
+| `native_flow_button(name, params_json) -> InteractiveButton` | Any other native-flow button, params passed through |
+| `send_interactive_message(..., recipient_phone, body, footer, buttons) -> SendMediaResult, bool` | Send an interactive card in a DM and wait for the ack |
+| `send_group_interactive_message(..., group, body, footer, buttons) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `parse_interactive_response(data, response) -> bool` | Extract a click from a decrypted waE2E message (native flow, buttons, or list response) |
+| `wa_interactive_message_bytes(body, footer, buttons)`, `add_native_flow_biz_node(tree, root)` | Build the waE2E protobuf and the companion biz node |
+| `InteractiveButton`, `ListRow`, `ListSection`, `InteractiveResponse` | Button/list descriptors and parsed click |
+
 ### Binary nodes and codec (`protocol/codec/`, `protocol/node_query.goose`, `goose_wa.goose`)
 
 | Function / type | Notes |
@@ -828,6 +899,7 @@ goose-wa/
 │   ├── sticker_audio_send.goose Sticker/audio DM and group sending
 │   ├── sticker_metadata.goose Sticker EXIF pack/author metadata
 │   ├── quote_reaction.goose Quoted replies and reactions, DM and group
+│   ├── interactive.goose   Interactive native-flow buttons and lists
 │   └── group_message.goose Group info/list, group text message sending
 ├── store/
 │   ├── device.goose        Device store kinds
@@ -842,7 +914,8 @@ goose-wa/
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
 │   ├── media.goose         Send image/sticker/audio media, listen and download incoming media
-│   └── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
+│   ├── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
+│   └── interactive.goose   Send button/list card, listen for clicks
 └── test/                   Executable tests (see below)
 ```
 
@@ -860,6 +933,7 @@ one.
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
 | `examples/quote_reaction.goose` | `goose run examples/quote_reaction.goose -- [identity-file] [wait-seconds] [--dm <phone> <webp> \| --only-me <webp> \| --send <group-jid> <webp>]` | Sends a text, a quoted reply, a reaction, and an EXIF-tagged sticker, then listens |
+| `examples/interactive.goose` | `goose run examples/interactive.goose -- [identity-file] [wait-seconds] [--dm <phone> \| --only-me \| --send <group-jid>]` | Sends a quick-reply button and single-select list card, then listens and prints clicks |
 | `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption] \| --dm <phone> <image> [caption] \| --dm-sticker <phone> <webp> \| --dm-audio <phone> <audio> [seconds] \| --dm-voice <phone> <ogg> [seconds] \| --only-me-sticker <webp> \| --only-me-audio <audio> [seconds] \| --only-me-voice <ogg> [seconds] \| --send-sticker <group-jid> <webp> \| --send-audio <group-jid> <audio> [seconds] \| --send-voice <group-jid> <ogg> [seconds]]` | Sends image/sticker/audio media to a DM or group, then listens and downloads incoming media to `/tmp` |
 
 All examples default to `goose-wa-device.bin` as the identity file and
@@ -881,6 +955,7 @@ goose run test/sender_key_test.goose   # group sender keys, store v1/v2, phash, 
 goose run test/media_test.goose        # image dimensions, media encrypt/decrypt, protobuf, HTTP helpers
 goose run test/sticker_audio_test.goose # WebP/audio headers, sticker/audio encrypt, protobuf
 goose run test/quote_reaction_test.goose # sticker EXIF metadata, quoted reply and reaction protobuf
+goose run test/interactive_test.goose    # button/list params, interactive protobuf, click parse, biz node
 ```
 
 The sender-key implementation has additionally been cross-checked
@@ -956,8 +1031,10 @@ libsignal.
 - Media covers images (JPEG/PNG/GIF), WebP stickers, and audio/voice
   notes (Ogg/MP3/WAV/MP4/FLAC), DM and group send, with incoming parse
   and download in DMs and groups. No video/document media, JPEG or PNG
-  thumbnails, polls, edits/revokes, location, contacts, or
-  interactive messages. Quoted replies and reactions cover text quotes
+  thumbnails, polls, edits/revokes, location, or contacts.
+  Interactive messages cover native-flow quick reply and single
+  select lists with a text body/footer (no header media). Quoted
+  replies and reactions cover text quotes
   (quoted media is not reconstructed) and plain emoji reactions. Other
   incoming non-text messages decrypt but expose no payload yet.
 - No QR pairing, group management, broadcast/status/newsletter sending,
