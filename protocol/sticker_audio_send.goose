@@ -61,6 +61,7 @@ fn encrypt_typed_media_for_devices(tree: BinaryNodeTree&,
                                    store:             SignalStore&,
                                    devices:           JID[:], plaintext: u8[:],
                                    media_type:        u8[:],
+                                   stanza_type:       u8[:],
                                    require_primary: bool)
     -> i64, i64, bool {
     var added:       i64 = 0;
@@ -80,7 +81,14 @@ fn encrypt_typed_media_for_devices(tree: BinaryNodeTree&,
         binary_node_add_attribute(tree, enc_node, "v", "2");
         binary_node_add_attribute(
             tree, enc_node, "type", if is_prekey { "pkmsg" } else { "msg" });
-        binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
+        if media_type.len > 0 {
+            binary_node_add_attribute(
+                tree, enc_node, "mediatype", media_type);
+        }
+        if stanza_type == "reaction" {
+            binary_node_add_attribute(
+                tree, enc_node, "decrypt-fail", "hide");
+        }
         binary_node_set_content(tree, enc_node, content);
         added += 1;
         if is_prekey { pkmsg_count += 1; }
@@ -89,11 +97,12 @@ fn encrypt_typed_media_for_devices(tree: BinaryNodeTree&,
     return added, pkmsg_count, primary_ok && added > 0;
 }
 
-fn send_dm_prepared_media(transport: Transport&, session: NoiseSession&,
+fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
                           pending:       PendingNodes&, ids: RequestIds&,
                           device:        DeviceIdentity, store: SignalStore&,
                           store_path:    u8[:], recipient_phone: u8[:],
-                          message_bytes: u8[:], media_type: u8[:],
+                          message_bytes: u8[:], stanza_type: u8[:],
+                          media_type:    u8[:],
                           result: SendMediaResult&) -> bool {
     if device.jid_user.len == 0 || recipient_phone.len == 0 {
         noise_set_error(session, "not logged in or empty recipient");
@@ -170,7 +179,7 @@ fn send_dm_prepared_media(transport: Transport&, session: NoiseSession&,
     var tree = BinaryNodeTree {};
     let root = binary_node_add(tree, -1, "message");
     binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type", "media");
+    binary_node_add_attribute(tree, root, "type", stanza_type);
     binary_node_add_jid_attribute(tree, root, "to", chat);
     if result.chat_is_lid {
         binary_node_add_jid_attribute(
@@ -180,7 +189,7 @@ fn send_dm_prepared_media(transport: Transport&, session: NoiseSession&,
     let recipient_added, recipient_pkmsg, recipient_ok =
         encrypt_typed_media_for_devices(
             tree, participants_node, device, store, recipient_devices,
-            message_bytes, media_type, true);
+            message_bytes, media_type, stanza_type, true);
     if !recipient_ok {
         noise_set_error(session, "no session for recipient primary device");
         return false;
@@ -192,7 +201,7 @@ fn send_dm_prepared_media(transport: Transport&, session: NoiseSession&,
         let own_added, own_pkmsg, _ = encrypt_typed_media_for_devices(
             tree, participants_node, device, store, own_devices,
             wa_device_sent_message_bytes(jid_string(chat), message_bytes),
-            media_type, false);
+            media_type, stanza_type, false);
         result.participants += own_added;
         result.devices += own_added;
         result.pkmsg_count += own_pkmsg;
@@ -217,13 +226,13 @@ fn send_dm_prepared_media(transport: Transport&, session: NoiseSession&,
         return false;
     }
     if !send_node(transport, session, tree) {
-        noise_set_error(session, "failed to send media node");
+        noise_set_error(session, "failed to send message node");
         return false;
     }
     let ack_error, ack_time, ack_ok =
         wait_for_message_ack(transport, session, pending, message_id, 150000);
     if !ack_ok {
-        noise_set_error(session, "media ack timed out");
+        noise_set_error(session, "message ack timed out");
         return false;
     }
     result.ack_error = ack_error;
@@ -234,12 +243,13 @@ fn send_dm_prepared_media(transport: Transport&, session: NoiseSession&,
     return true;
 }
 
-fn send_group_prepared_media(transport: Transport&,
+fn send_group_prepared_message(transport: Transport&,
                              session:       NoiseSession&,
                              pending:       PendingNodes&, ids: RequestIds&,
                              device:        DeviceIdentity, store: SignalStore&,
                              store_path:    u8[:], group: JID,
-                             message_bytes: u8[:], media_type: u8[:],
+                             message_bytes: u8[:], stanza_type: u8[:],
+                             media_type:    u8[:],
                              result: SendMediaResult&) -> bool {
     if device.jid_user.len == 0 || group.server != SERVER_GROUP ||
        group.user.len == 0 {
@@ -293,7 +303,7 @@ fn send_group_prepared_media(transport: Transport&,
     var tree = BinaryNodeTree {};
     let root = binary_node_add(tree, -1, "message");
     binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type", "media");
+    binary_node_add_attribute(tree, root, "type", stanza_type);
     binary_node_add_jid_attribute(tree, root, "to", group);
     if info.addressing_mode == "lid" {
         binary_node_add_attribute(tree, root, "addressing_mode", "lid");
@@ -323,20 +333,25 @@ fn send_group_prepared_media(transport: Transport&,
     let enc_node = binary_node_add(tree, root, "enc");
     binary_node_add_attribute(tree, enc_node, "v", "2");
     binary_node_add_attribute(tree, enc_node, "type", "skmsg");
-    binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
+    if media_type.len > 0 {
+        binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
+    }
+    if stanza_type == "reaction" {
+        binary_node_add_attribute(tree, enc_node, "decrypt-fail", "hide");
+    }
     binary_node_set_content(tree, enc_node, skmsg);
     if store_path.len > 0 && !save_signal_store(store_path, store) {
         noise_set_error(session, "failed to save signal store");
         return false;
     }
     if !send_node(transport, session, tree) {
-        noise_set_error(session, "failed to send group media node");
+        noise_set_error(session, "failed to send group message node");
         return false;
     }
     let ack_error, ack_time, ack_ok =
         wait_for_message_ack(transport, session, pending, message_id, 150000);
     if !ack_ok {
-        noise_set_error(session, "group media ack timed out");
+        noise_set_error(session, "group message ack timed out");
         return false;
     }
     result.ack_error = ack_error;
@@ -364,10 +379,10 @@ fn send_sticker_message(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, upload_error);
         return result, false;
     }
-    let sent = send_dm_prepared_media(
+    let sent = send_dm_prepared_message(
         transport, session, pending, ids, device, store, store_path,
-        recipient_phone, wa_sticker_message_bytes(uploaded), "sticker",
-        result);
+        recipient_phone, wa_sticker_message_bytes(uploaded), "media",
+        "sticker", result);
     return result, sent;
 }
 
@@ -392,9 +407,10 @@ fn send_group_sticker_message(transport: Transport&,
         noise_set_error(session, upload_error);
         return result, false;
     }
-    let sent = send_group_prepared_media(
+    let sent = send_group_prepared_message(
         transport, session, pending, ids, device, store, store_path,
-        group, wa_sticker_message_bytes(uploaded), "sticker", result);
+        group, wa_sticker_message_bytes(uploaded), "media", "sticker",
+        result);
     return result, sent;
 }
 
@@ -420,10 +436,10 @@ fn send_audio_message(transport: Transport&, session: NoiseSession&,
     }
     let waveform = audio_waveform(plaintext);
     result.audio.waveform = waveform;
-    let sent = send_dm_prepared_media(
+    let sent = send_dm_prepared_message(
         transport, session, pending, ids, device, store, store_path,
         recipient_phone, wa_audio_message_bytes(uploaded, waveform),
-        result.media_type, result);
+        "media", result.media_type, result);
     return result, sent;
 }
 
@@ -450,9 +466,9 @@ fn send_group_audio_message(transport: Transport&,
     }
     let waveform = audio_waveform(plaintext);
     result.audio.waveform = waveform;
-    let sent = send_group_prepared_media(
+    let sent = send_group_prepared_message(
         transport, session, pending, ids, device, store, store_path,
         group, wa_audio_message_bytes(uploaded, waveform),
-        result.media_type, result);
+        "media", result.media_type, result);
     return result, sent;
 }
