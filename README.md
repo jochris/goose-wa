@@ -305,8 +305,14 @@ let result, ok = goose_wa::send_group_text_message(
     transport, session, pending, ids, device, store, store_path,
     group_jid, "halo grup!");
 // result: id, ack_error, ack_time, participant_count, devices,
-//         pkmsg_count, addressing_mode
+//         pkmsg_count, addressing_mode, plus diagnostics
+//         wire_devices, phash, sender_iteration
 ```
+
+`send_group_text_message_fresh` is the same send after recreating every
+participant Signal session from a fresh prekey bundle and rotating our
+sender key — the recovery move when a group message acks at the server
+but never appears on recipient devices.
 
 This mirrors WhatsApp's sender-key group encryption:
 
@@ -324,6 +330,23 @@ This mirrors WhatsApp's sender-key group encryption:
    enc node, together with the participant list hash (`phash`) and, for
    LID-addressed groups, `addressing_mode="lid"`.
 6. Save the store, send, and wait for the server ack.
+
+When any distribution goes out as `pkmsg`, the stanza must also carry
+the `device-identity` node (the signed account identity captured at
+pair-success); recipient devices silently drop a `pkmsg` distribution
+without it — the server still acks, no retry receipt comes back, and
+the message never appears. Identity files paired before that identity
+was stored therefore fail group sends with a clear re-pair error
+instead of sending an invisible message.
+
+The reverse direction matters too: when a participant device cannot
+decrypt our `skmsg`, it answers with a retry receipt, and
+`handle_group_retry_receipt` resends the same message id directly
+Signal-encrypted to that device, carrying the conversation plus a
+fresh sender-key distribution (recreating the session from the
+receipt's key bundle, or from a fresh bundle at retry count 2 and
+above). The group example wires this up for the last message it sent,
+persisted next to the signal store so a restart can still answer.
 
 ### Receiving
 
@@ -453,6 +476,8 @@ Not yet wired to the protocol; provided for API shape only.
 | `get_joined_groups(transport, session, pending, ids, groups) -> bool` | Fill `groups: JoinedGroup[>..]` |
 | `get_group_info(transport, session, pending, ids, group, info) -> bool` | Fill `info: GroupInfo` (participants + alternates) |
 | `send_group_text_message(transport, session, pending, ids, device, store, store_path, group, text) -> SendGroupResult, bool` | Send one group text message and wait for the ack |
+| `send_group_text_message_fresh(...)` | Same, after recreating all participant sessions and rotating our sender key |
+| `handle_group_retry_receipt(transport, session, pending, ids, device, store, store_path, tree, group, message_id, text) -> bool` | Answer a retry receipt for a sent group message with a direct encrypted resend |
 | `GroupInfo`, `JoinedGroup`, `SendGroupResult` | Result types (see above) |
 | `parse_group_node(tree, node, info) -> bool` | Parse a `<group>` node |
 | `participant_list_hash(devices) -> u8[>..]` | The `phash` value for a device list |
@@ -524,6 +549,7 @@ goose-wa/
 │   ├── usync.goose         LID resolution and device lists
 │   ├── signal_session.goose  Signal sessions, X3DH, store contents
 │   ├── signal_message.goose  Signal message encrypt/decrypt, padding, waE2E text
+│   ├── retry_receipt.goose Answer retry receipts for sent group messages
 │   ├── sender_key.goose    Group sender keys (distribution, skmsg, skipped keys)
 │   ├── message_send.goose  Direct text message sending
 │   ├── message_receive.goose Message receiving, receipts, acks, privacy tokens
@@ -555,7 +581,7 @@ one.
 | `examples/basic.goose` | `goose run examples/basic.goose` | Constructs a client and prints its state |
 | `examples/pair.goose` | `goose run examples/pair.goose -- [phone] [identity-file]` | Pairing code (when unpaired) or reconnect login; prints incoming nodes |
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
-| `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--send <group-jid>]` | Lists joined groups and/or sends one group message, then listens |
+| `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
 
 All examples default to `goose-wa-device.bin` as the identity file and
 keep the signal store next to it as `goose-wa-device.bin.signal.bin`.

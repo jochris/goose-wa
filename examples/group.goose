@@ -38,8 +38,57 @@ fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     return out;
 }
 
+// Last group message sent by this program, for retry receipts.
+// Persisted next to the identity file so a retry receipt that
+// arrives after a restart can still be answered.
+var last_group_jid: u8[..128] = "";
+var last_group_msg_id: u8[..128] = "";
+var last_group_text: u8[..512] = "";
+
+fn last_group_path(identity_path: u8[:]) -> u8[>..] {
+    var path: u8[>..] = [];
+    path.append(identity_path);
+    path.append(".last-group.txt");
+    return path;
+}
+
+fn save_last_group(identity_path: u8[:]) {
+    var data: u8[>..] = [];
+    data.append(last_group_jid);
+    data.push('\n');
+    data.append(last_group_msg_id);
+    data.push('\n');
+    data.append(last_group_text);
+    data.push('\n');
+    write_file_atomic(last_group_path(identity_path), data);
+}
+
+fn load_last_group(identity_path: u8[:]) {
+    var data: u8[>..] = [];
+    if !read_file(last_group_path(identity_path), data) { return; }
+    var line: u8[>..] = [];
+    var count: i64 = 0;
+    for byte in data {
+        if byte == '\n' {
+            if count == 0 { last_group_jid = line; }
+            if count == 1 { last_group_msg_id = line; }
+            if count == 2 { last_group_text = line; }
+            line = [];
+            count += 1;
+        } else {
+            line.push(byte);
+        }
+    }
+    if last_group_msg_id.len > 0 {
+        print("last group message loaded for retry: ",
+              last_group_msg_id);
+    }
+}
+
 fn handle_node(transport: goose_wa::Transport&,
                session: goose_wa::NoiseSession&,
+               pending: goose_wa::PendingNodes&,
+               ids: goose_wa::RequestIds&,
                device:  goose_wa::DeviceIdentity,
                store:   goose_wa::SignalStore&, store_path: u8[:],
                tree: goose_wa::BinaryNodeTree&) {
@@ -79,9 +128,32 @@ fn handle_node(transport: goose_wa::Transport&,
         let id, _ = goose_wa::node_attribute(tree, 0, "id");
         let type_value, type_ok = goose_wa::node_attribute(tree, 0, "type");
         let time_value, _ = goose_wa::node_attribute(tree, 0, "t");
+        let from_user, from_server, from_device, from_ok =
+            goose_wa::node_jid_attribute(tree, 0, "from");
+        let part_user, part_server, part_device, part_ok =
+            goose_wa::node_jid_attribute(tree, 0, "participant");
         print("receipt id=", id, " type=",
               if type_ok { type_value } else { "delivery" },
-              " t=", time_value);
+              " t=", time_value,
+              " from=", if from_ok { from_user } else { "" },
+              "@", if from_ok { from_server } else { "" },
+              ":", from_device,
+              " participant=", if part_ok { part_user } else { "" },
+              "@", if part_ok { part_server } else { "" },
+              ":", part_device);
+        if type_ok && type_value == "retry" &&
+           last_group_msg_id.len > 0 && id == last_group_msg_id {
+            let group, group_ok = goose_wa::parse_jid(last_group_jid);
+            if group_ok && goose_wa::handle_group_retry_receipt(
+                transport, session, pending, ids, device, store,
+                store_path, tree, group, last_group_msg_id,
+                last_group_text) {
+                print("retry resend sent for id=", id);
+                goose_wa::save_signal_store(store_path, store);
+            } else {
+                print("retry resend failed: ", session.error);
+            }
+        }
         goose_wa::send_stanza_ack(transport, session, tree, 0);
         return;
     }
@@ -118,6 +190,7 @@ fn handle_node(transport: goose_wa::Transport&,
 fn listen(transport: goose_wa::Transport&,
           session: goose_wa::NoiseSession&,
           pending: goose_wa::PendingNodes&,
+          ids: goose_wa::RequestIds&,
           device:  goose_wa::DeviceIdentity,
           store:   goose_wa::SignalStore&, store_path: u8[:],
           wait_seconds: i64) {
@@ -140,7 +213,8 @@ fn listen(transport: goose_wa::Transport&,
             print("receive failed: ", session.error);
             return;
         }
-        handle_node(transport, session, device, store, store_path, tree);
+        handle_node(transport, session, pending, ids, device, store,
+                    store_path, tree);
     }
 }
 
@@ -149,12 +223,14 @@ fn listen(transport: goose_wa::Transport&,
 fn drain_pending(transport: goose_wa::Transport&,
                  session: goose_wa::NoiseSession&,
                  pending: goose_wa::PendingNodes&,
+                 ids: goose_wa::RequestIds&,
                  device:  goose_wa::DeviceIdentity,
                  store: goose_wa::SignalStore&, store_path: u8[:]) {
     loop {
         var tree = goose_wa::BinaryNodeTree {};
         if !goose_wa::pending_pop(pending, tree) { return; }
-        handle_node(transport, session, device, store, store_path, tree);
+        handle_node(transport, session, pending, ids, device, store,
+                    store_path, tree);
     }
 }
 
@@ -165,6 +241,7 @@ fn drain_pending(transport: goose_wa::Transport&,
 fn drain_offline(transport: goose_wa::Transport&,
                  session: goose_wa::NoiseSession&,
                  pending: goose_wa::PendingNodes&,
+                 ids: goose_wa::RequestIds&,
                  device:  goose_wa::DeviceIdentity,
                  store:   goose_wa::SignalStore&, store_path: u8[:],
                  max_seconds: i64) {
@@ -178,7 +255,8 @@ fn drain_offline(transport: goose_wa::Transport&,
         if status != 1 { return; }
         let is_offline_done = goose_wa::node_tag(tree, 0) == "ib" &&
             goose_wa::node_child(tree, 0, "offline") >= 0;
-        handle_node(transport, session, device, store, store_path, tree);
+        handle_node(transport, session, pending, ids, device, store,
+                    store_path, tree);
         if is_offline_done {
             print("offline queue drained");
             return;
@@ -211,30 +289,73 @@ fn send_group(transport: goose_wa::Transport&,
               ids:     goose_wa::RequestIds&,
               device:  goose_wa::DeviceIdentity,
               store:   goose_wa::SignalStore&, store_path: u8[:],
-              group_jid_text: u8[:]) -> bool {
+              group_jid_text: u8[:], fresh: bool) -> bool {
     let group, group_ok = goose_wa::parse_jid(group_jid_text);
     if !group_ok || group.server != "g.us" {
         print("not a group jid: ", group_jid_text);
         return false;
     }
     let text = "Halo, ini pesan uji grup pertama dari goose-wa (library WhatsApp bahasa Goose). Balas di grup ini ya buat ngetes terima pesan grup.";
-    let result, send_ok = goose_wa::send_group_text_message(
-        transport, session, pending, ids, device, store, store_path,
-        group, text);
+    var result = goose_wa::SendGroupResult {
+        id: "", ack_error: 0, ack_time: 0, participant_count: 0,
+        devices: 0, pkmsg_count: 0, addressing_mode: "",
+        wire_devices: "", phash: "", sender_iteration: -1,
+    };
+    var send_ok = false;
+    if fresh {
+        result, send_ok = goose_wa::send_group_text_message_fresh(
+            transport, session, pending, ids, device, store, store_path,
+            group, text);
+    } else {
+        result, send_ok = goose_wa::send_group_text_message(
+            transport, session, pending, ids, device, store, store_path,
+            group, text);
+    }
     if !send_ok {
         print("group send failed: ", session.error);
         goose_wa::save_signal_store(store_path, store);
         return false;
     }
     goose_wa::save_signal_store(store_path, store);
+    last_group_jid = group_jid_text;
+    last_group_msg_id = result.id;
+    last_group_text = text;
+    save_last_group(store_path);
     print("group message sent id=", result.id,
           " ack_error=", result.ack_error,
           " ack_t=", result.ack_time,
           " participants=", result.participant_count,
           " devices=", result.devices,
           " pkmsg=", result.pkmsg_count,
-          " addressing=", result.addressing_mode);
+          " addressing=", result.addressing_mode,
+          " phash=", result.phash,
+          " sender_iteration=", result.sender_iteration);
+    print("group wire devices: ", result.wire_devices);
     return result.ack_error == 0;
+}
+
+fn print_group_info(transport: goose_wa::Transport&,
+                    session: goose_wa::NoiseSession&,
+                    pending: goose_wa::PendingNodes&,
+                    ids: goose_wa::RequestIds&, group_jid_text: u8[:]) {
+    let group, group_ok = goose_wa::parse_jid(group_jid_text);
+    if !group_ok || group.server != "g.us" {
+        print("not a group jid: ", group_jid_text);
+        return;
+    }
+    var info = goose_wa::GroupInfo { jid: goose_wa::JID { .. } };
+    if !goose_wa::get_group_info(transport, session, pending, ids,
+                                 group, info) {
+        print("group info query failed: ", session.error);
+        return;
+    }
+    print("group info subject=", info.subject,
+          " addressing=", info.addressing_mode,
+          " participants=", info.participants.len);
+    for p in info.participants.len {
+        print("participant ", goose_wa::jid_string(info.participants[p]),
+              " alternate=", goose_wa::jid_string(info.alternates[p]));
+    }
 }
 
 fn main() {
@@ -243,6 +364,8 @@ fn main() {
     var wait_seconds: i64 = 180;
     var list = false;
     var send_to:    u8[>..] = [];
+    var info_to:    u8[>..] = [];
+    var fresh = false;
     var positional: i64     = 0;
     var i:          i64     = 1;
     while i < arg_count() {
@@ -255,6 +378,15 @@ fn main() {
         }
         if argument == "--send" && i < arg_count() {
             arg(i, send_to);
+            i += 1;
+            continue;
+        }
+        if argument == "--fresh" {
+            fresh = true;
+            continue;
+        }
+        if argument == "--info" && i < arg_count() {
+            arg(i, info_to);
             i += 1;
             continue;
         }
@@ -280,6 +412,7 @@ fn main() {
         print("signal store is corrupt: ", store_path);
         exit(1);
     }
+    load_last_group(store_path);
     print("identity ready, device ", device.device_id,
           ", sessions ", store.sessions.len,
           ", prekeys ", store.prekeys.len,
@@ -328,8 +461,8 @@ fn main() {
                 if code_ok && code == "515" { reconnect = true; }
                 break;
             }
-            handle_node(transport, session, device, store, store_path,
-                        tree);
+            handle_node(transport, session, pending, ids, device, store,
+                        store_path, tree);
         }
         if !logged_in {
             goose_wa::noise_close(transport);
@@ -367,27 +500,32 @@ fn main() {
             }
         }
         goose_wa::send_presence_available(transport, session, "goose-wa");
-        drain_offline(transport, session, pending, device, store,
+        drain_offline(transport, session, pending, ids, device, store,
                       store_path, 45);
-        drain_pending(transport, session, pending, device, store,
+        drain_pending(transport, session, pending, ids, device, store,
                       store_path);
         if list {
             list_groups(transport, session, pending, ids);
-            drain_pending(transport, session, pending, device, store,
+            drain_pending(transport, session, pending, ids, device, store,
+                          store_path);
+        }
+        if info_to.len > 0 {
+            print_group_info(transport, session, pending, ids, info_to);
+            drain_pending(transport, session, pending, ids, device, store,
                           store_path);
         }
         if send_to.len > 0 {
             if !send_group(transport, session, pending, ids, device,
-                           store, store_path, send_to) {
-                drain_pending(transport, session, pending, device,
+                           store, store_path, send_to, fresh) {
+                drain_pending(transport, session, pending, ids, device,
                               store, store_path);
                 goose_wa::noise_close(transport);
                 exit(1);
             }
-            drain_pending(transport, session, pending, device, store,
+            drain_pending(transport, session, pending, ids, device, store,
                           store_path);
         }
-        listen(transport, session, pending, device, store, store_path,
+        listen(transport, session, pending, ids, device, store, store_path,
                wait_seconds);
         goose_wa::save_signal_store(store_path, store);
         goose_wa::noise_close(transport);

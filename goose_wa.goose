@@ -22,6 +22,7 @@ import .protocol.noise;
 import .protocol.prekeys;
 import .protocol.protobuf;
 import .protocol.request;
+import .protocol.retry_receipt;
 import .protocol.sender_key;
 import .protocol.signal_message;
 import .protocol.signal_session;

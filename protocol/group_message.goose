@@ -30,6 +30,12 @@ struct SendGroupResult {
     devices:           i64,
     pkmsg_count:       i64,
     addressing_mode:   u8[..16],
+    // Diagnostics: comma-separated wire device JIDs the distribution
+    // was encrypted for, the phash sent, and the sender-key iteration
+    // the skmsg used. No key material.
+    wire_devices:      u8[..1024],
+    phash:             u8[..32],
+    sender_iteration:  i64,
 }
 
 // IQ node in the w:g2 namespace addressed to a group or to g.us.
@@ -316,9 +322,39 @@ fn send_group_text_message(transport: Transport&, session: NoiseSession&,
                            device:  DeviceIdentity, store: SignalStore&,
                            store_path: u8[:], group: JID, text: u8[:])
     -> SendGroupResult, bool {
+    return send_group_text_message_impl(
+        transport, session, pending, ids, device, store, store_path,
+        group, text, false);
+}
+
+// Like send_group_text_message, but recreates every participant
+// Signal session from a fresh prekey bundle and rotates our sender
+// key first. Use when recipients ack at the server but never show
+// the message: their sessions or sender-key state are stale, which
+// is also what a retry receipt with count >= 2 asks for.
+fn send_group_text_message_fresh(transport: Transport&,
+                                 session: NoiseSession&,
+                                 pending: PendingNodes&, ids: RequestIds&,
+                                 device:  DeviceIdentity,
+                                 store: SignalStore&, store_path: u8[:],
+                                 group: JID, text: u8[:])
+    -> SendGroupResult, bool {
+    return send_group_text_message_impl(
+        transport, session, pending, ids, device, store, store_path,
+        group, text, true);
+}
+
+fn send_group_text_message_impl(transport: Transport&,
+                                session: NoiseSession&,
+                                pending: PendingNodes&, ids: RequestIds&,
+                                device:  DeviceIdentity,
+                                store: SignalStore&, store_path: u8[:],
+                                group: JID, text: u8[:], fresh: bool)
+    -> SendGroupResult, bool {
     var result = SendGroupResult {
         id:      "", ack_error: 0, ack_time: 0, participant_count: 0,
         devices: 0, pkmsg_count: 0, addressing_mode: "",
+        wire_devices: "", phash: "", sender_iteration: -1,
     };
     if device.jid_user.len == 0 || group.server != SERVER_GROUP ||
        group.user.len == 0 {
@@ -343,13 +379,39 @@ fn send_group_text_message(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, "group device list query failed");
         return result, false;
     }
-    if !group_fetch_missing_bundles(transport, session, pending, ids,
-                                    device, store, encryption) {
+    if fresh {
+        // Recreate every session from a fresh bundle, deduplicated.
+        var targets: JID[>..] = [];
+        for encryption_jid in encryption {
+            if !device_list_contains(targets, encryption_jid) {
+                targets.push(encryption_jid);
+            }
+        }
+        let bundles, bundles_ok = fetch_prekey_bundles(
+            transport, session, pending, ids, targets);
+        if !bundles_ok {
+            noise_set_error(session, "prekey bundle fetch failed");
+            return result, false;
+        }
+        for bundle_result in bundles {
+            if bundle_result.ok {
+                signal_process_bundle(
+                    store, device, bundle_result.jid, bundle_result.bundle);
+            }
+        }
+    } else if !group_fetch_missing_bundles(
+        transport, session, pending, ids, device, store, encryption) {
         noise_set_error(session, "prekey bundle fetch failed");
         return result, false;
     }
     let group_id = jid_string(group);
     let own = own_group_sender(device);
+    if fresh {
+        let existing = sender_key_record_index(store, group_id, own);
+        if existing >= 0 {
+            store.sender_keys[existing].state_count = 0;
+        }
+    }
     let record_index = sender_key_ensure_own(store, group_id, own);
     if record_index < 0 {
         noise_set_error(session, "sender key creation failed");
@@ -361,6 +423,8 @@ fn send_group_text_message(transport: Transport&, session: NoiseSession&,
         group_id,
         sender_key_distribution_bytes(
             store.sender_keys[record_index].states[0]));
+    result.sender_iteration =
+        store.sender_keys[record_index].states[0].iteration as i64;
     let padded, pad_ok = wa_pad_message(wa_text_message_bytes(text));
     if !pad_ok { return result, false; }
     let skmsg, skmsg_ok = sender_key_encrypt(store, group_id, own, padded);
@@ -379,8 +443,14 @@ fn send_group_text_message(transport: Transport&, session: NoiseSession&,
     if info.addressing_mode == "lid" {
         binary_node_add_attribute(tree, root, "addressing_mode", "lid");
     }
-    binary_node_add_attribute(tree, root, "phash",
-                              participant_list_hash(wire));
+    result.phash = participant_list_hash(wire);
+    for wire_jid in wire {
+        if result.wire_devices.len > 0 {
+            result.wire_devices.append(",");
+        }
+        result.wire_devices.append(ad_string(wire_jid));
+    }
+    binary_node_add_attribute(tree, root, "phash", result.phash);
     let participants_node = binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
@@ -391,7 +461,17 @@ fn send_group_text_message(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, "no participant device could be encrypted for");
         return result, false;
     }
-    if pkmsg_count > 0 && device.account_identity.len > 0 {
+    if pkmsg_count > 0 && device.account_identity.len == 0 {
+        // A pkmsg distribution without the device-identity node is
+        // dropped by recipient devices: the server still acks, but
+        // the message never appears and no retry receipt comes
+        // back. Identity files paired before account identity was
+        // stored hit this; re-pairing captures it from pair-success.
+        noise_set_error(session,
+            "account identity missing for pkmsg distribution, re-pair needed");
+        return result, false;
+    }
+    if pkmsg_count > 0 {
         let identity_node = binary_node_add(tree, root, "device-identity");
         binary_node_set_content(
             tree, identity_node, device.account_identity);
