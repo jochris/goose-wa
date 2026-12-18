@@ -250,7 +250,11 @@ fn decrypt_enc_node(store: SignalStore&, device: DeviceIdentity,
         };
         let parsed_ok = signal_parse_message(content, parsed);
         if !parsed_ok { return out, false; }
-        return signal_decrypt_message(store.sessions[index], device, parsed);
+        let plaintext, decrypt_ok = signal_decrypt_message(
+            store.sessions[index], device, parsed);
+        if !decrypt_ok { return out, false; }
+        out.append(plaintext);
+        return out, true;
     }
     return out, false;
 }

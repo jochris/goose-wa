@@ -136,21 +136,21 @@ fn store_read_u8(reader: StoreReader&) -> i64 {
 fn store_read_u16(reader: StoreReader&) -> i64 {
     let bytes = store_read_bytes(reader, 2);
     if !reader.ok { return 0; }
-    return ((bytes[0] as i64) << 8) | (bytes[1] as i64);
+    return ((bytes[0] as i64) << 8) | bytes[1];
 }
 
 fn store_read_u32(reader: StoreReader&) -> u32 {
     let bytes = store_read_bytes(reader, 4);
     if !reader.ok { return 0; }
     return ((bytes[0] as u32) << 24) | ((bytes[1] as u32) << 16) |
-           ((bytes[2] as u32) << 8) | (bytes[3] as u32);
+           ((bytes[2] as u32) << 8) | bytes[3];
 }
 
 fn store_read_i64(reader: StoreReader&) -> i64 {
     let bytes = store_read_bytes(reader, 8);
     if !reader.ok { return 0; }
     var value: i64 = 0;
-    for i in 8 { value = (value << 8) | (bytes[i] as i64); }
+    for i in 8 { value = (value << 8) | bytes[i]; }
     return value;
 }
 

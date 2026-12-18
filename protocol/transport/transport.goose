@@ -129,7 +129,7 @@ fn ssl_read_some(transport: Transport&, out: u8[>..]&) -> i64 {
     var buffer: u8[16384] = [0; 16384];
     let read = SSL_read(transport.ssl, buffer[0], 16384);
     if read > 0 { out.append(buffer[..read]); }
-    return read as i64;
+    return read;
 }
 
 fn transport_connect(transport: Transport&, host: u8[:], path: u8[:])
@@ -367,7 +367,7 @@ fn transport_read_frame_timeout(transport: Transport&, timeout_ms: i64)
             if transport.frame.len >= 3 {
                 let wanted = ((transport.frame[0] as i64) << 16) |
                              ((transport.frame[1] as i64) << 8) |
-                             (transport.frame[2] as i64);
+                             transport.frame[2];
                 if transport.frame.len >= 3 + wanted {
                     var out: u8[>..] = [];
                     out.append(transport.frame[3..3 + wanted]);
@@ -435,13 +435,13 @@ fn websocket_parse_message(data: const u8[:]) -> u8[>..], i64, i64 {
     var cursor: i64 = 2;
     if length == 126 {
         if data.len < cursor + 2 { return payload, 0, 0; }
-        length = ((data[cursor] as i64) << 8) | (data[cursor + 1] as i64);
+        length = ((data[cursor] as i64) << 8) | data[cursor + 1];
         cursor += 2;
     } else if length == 127 {
         if data.len < cursor + 8 { return payload, 0, 0; }
         length = 0;
         for i in 8 {
-            length = (length << 8) | (data[cursor + i] as i64);
+            length = (length << 8) | data[cursor + i];
         }
         cursor += 8;
     }

@@ -105,7 +105,7 @@ fn sticker_metadata_exif(metadata: StickerMetadata) -> u8[>..] {
 }
 
 fn webp_read_le32(data: const u8[:], at: i64) -> i64 {
-    return (data[at] as i64) | ((data[at + 1] as i64) << 8) |
+    return data[at] | ((data[at + 1] as i64) << 8) |
            ((data[at + 2] as i64) << 16) | ((data[at + 3] as i64) << 24);
 }
 
@@ -126,14 +126,14 @@ fn webp_write_chunk(out: u8[>..]&, tag: u8[:], payload: const u8[:]) {
 fn webp_with_sticker_metadata(webp: const u8[:],
                               metadata: StickerMetadata)
     -> u8[>..], bool {
-    var empty: u8[>..] = [];
+    var out: u8[>..] = [];
     let width, height, animated, webp_ok = webp_dimensions(webp);
     if !webp_ok || metadata.pack_name.len == 0 ||
        metadata.publisher.len == 0 {
-        return empty, false;
+        return out, false;
     }
     if webp.len < 20 || webp_read_le32(webp, 4) + 8 > webp.len {
-        return empty, false;
+        return out, false;
     }
     var chunks: u8[>..] = [];
     var has_vp8x = false;
@@ -142,7 +142,7 @@ fn webp_with_sticker_metadata(webp: const u8[:],
         let tag = webp[cursor..cursor + 4];
         let size = webp_read_le32(webp, cursor + 4);
         if size < 0 || cursor + 8 + size > webp.len {
-            return empty, false;
+            return out, false;
         }
         let payload = webp[cursor + 8..cursor + 8 + size];
         if tag == "EXIF" {
@@ -150,7 +150,7 @@ fn webp_with_sticker_metadata(webp: const u8[:],
             continue;
         }
         if tag == "VP8X" {
-            if size != 10 { return empty, false; }
+            if size != 10 { return out, false; }
             has_vp8x = true;
             var flags: u8[>..] = [];
             flags.append(payload);
@@ -162,8 +162,7 @@ fn webp_with_sticker_metadata(webp: const u8[:],
         }
         cursor += 8 + size + (size % 2);
     }
-    if cursor > webp.len { return empty, false; }
-    var out: u8[>..] = [];
+    if cursor > webp.len { return out, false; }
     out.append("RIFF");
     var riff_size = 4 + chunks.len + 8 + sticker_metadata_exif(metadata).len;
     if sticker_metadata_exif(metadata).len % 2 == 1 { riff_size += 1; }

@@ -238,9 +238,9 @@ fn http_decode_chunked(data: u8[:]) -> u8[>..], bool {
             let byte = data[i];
             if byte == ';' { break; }
             var digit: i64 = -1;
-            if byte >= '0' && byte <= '9' { digit = (byte - '0') as i64; }
-            if byte >= 'a' && byte <= 'f' { digit = (byte - 'a' + 10) as i64; }
-            if byte >= 'A' && byte <= 'F' { digit = (byte - 'A' + 10) as i64; }
+            if byte >= '0' && byte <= '9' { digit = byte - '0'; }
+            if byte >= 'a' && byte <= 'f' { digit = byte - 'a' + 10; }
+            if byte >= 'A' && byte <= 'F' { digit = byte - 'A' + 10; }
             if digit < 0 { return out, false; }
             size = size * 16 + digit;
             digits += 1;

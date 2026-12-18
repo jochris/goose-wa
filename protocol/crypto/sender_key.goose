@@ -106,7 +106,7 @@ fn sender_key_ensure_own(store: SignalStore&, group: u8[:], own: JID)
     if !random_bytes(id_bytes) { return -1; }
     state.key_id = ((id_bytes[0] as u32) << 24) |
                    ((id_bytes[1] as u32) << 16) |
-                   ((id_bytes[2] as u32) << 8) | (id_bytes[3] as u32);
+                   ((id_bytes[2] as u32) << 8) | id_bytes[3];
     if !random_bytes(state.chain_key) { return -1; }
     let signing, signing_ok = new_key_pair();
     if !signing_ok { return -1; }
@@ -124,8 +124,8 @@ fn sender_key_distribution_bytes(state: SenderKeyState&) -> u8[>..] {
     signing_key.push(5);
     signing_key.append(state.signing_pub);
     var body: u8[>..] = [];
-    proto_field_varint(body, 1, state.key_id as u64);
-    proto_field_varint(body, 2, state.iteration as u64);
+    proto_field_varint(body, 1, state.key_id);
+    proto_field_varint(body, 2, state.iteration);
     proto_field_bytes(body, 3, state.chain_key);
     proto_field_bytes(body, 4, signing_key);
     var out: u8[>..] = [];
@@ -261,8 +261,8 @@ fn sender_key_encrypt(store: SignalStore&, group: u8[:], own: JID,
         aes_cbc_encrypt(material[16..48], material[..16], padded);
     if !cipher_ok { return out, false; }
     var body: u8[>..] = [];
-    proto_field_varint(body, 1, state.key_id as u64);
-    proto_field_varint(body, 2, state.iteration as u64);
+    proto_field_varint(body, 1, state.key_id);
+    proto_field_varint(body, 2, state.iteration);
     proto_field_bytes(body, 3, ciphertext);
     var serialized: u8[>..] = [];
     serialized.push('3');

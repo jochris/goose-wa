@@ -175,22 +175,22 @@ fn hkdf_sha256(salt: const u8[:], ikm: const u8[:], info: const u8[:],
     let prk, prk_ok = hmac_sha256(salt_bytes, ikm);
     if !prk_ok { return out, false; }
     var previous: u8[>..] = [];
+    var expanded: u8[>..] = [];
     var counter:  u8      = 1;
-    while out.len < out_len {
+    while expanded.len < out_len {
         var block_input: u8[>..] = [];
         block_input.append(previous);
         block_input.append(info);
         block_input.push(counter);
         let chunk, block_ok = hmac_sha256(prk, block_input);
-        if !block_ok { return [], false; }
+        if !block_ok { return out, false; }
         previous = [];
         previous.append(chunk);
-        out.append(chunk);
+        expanded.append(chunk);
         counter += 1;
     }
-    var trimmed: u8[>..] = [];
-    trimmed.append(out[..out_len]);
-    return trimmed, true;
+    out.append(expanded[..out_len]);
+    return out, true;
 }
 
 fn md5(data: const u8[:]) -> u8[16], bool {

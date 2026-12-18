@@ -162,7 +162,7 @@ fn login_payload(device: DeviceIdentity) -> u8[>..], bool {
     var username: u64 = 0;
     for c in device.jid_user {
         if c < '0' || c > '9' { return [], false; }
-        username = username * 10 + (c - '0') as u64;
+        username = username * 10 + (c - '0');
     }
     var app_version: u8[>..] = [];
     proto_field_varint(app_version, 1, 2);
@@ -189,7 +189,7 @@ fn login_payload(device: DeviceIdentity) -> u8[>..], bool {
     proto_field_bytes(payload, 6, web_info);
     proto_field_varint(payload, 12, 1);
     proto_field_varint(payload, 13, 1);
-    proto_field_varint(payload, 18, device.device_id as u64);
+    proto_field_varint(payload, 18, device.device_id);
     proto_field_varint(payload, 24, 1);
     proto_field_varint(payload, 33, 1);
     proto_field_varint(payload, 41, 1);

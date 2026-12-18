@@ -43,8 +43,8 @@ fn signal_serialize_message(ratchet_pub: u8[:], counter: u32,
     ratchet_key.append(ratchet_pub);
     var body: u8[>..] = [];
     proto_field_bytes(body, 1, ratchet_key);
-    proto_field_varint(body, 2, counter as u64);
-    proto_field_varint(body, 3, previous_counter as u64);
+    proto_field_varint(body, 2, counter);
+    proto_field_varint(body, 3, previous_counter);
     proto_field_bytes(body, 4, ciphertext);
     var out: u8[>..] = [];
     out.push('3');
@@ -141,13 +141,13 @@ fn signal_wrap_prekey_message(device: DeviceIdentity,
     identity_key.append(device.identity.pub);
     var body: u8[>..] = [];
     if session.unack_has_prekey {
-        proto_field_varint(body, 1, session.unack_prekey_id as u64);
+        proto_field_varint(body, 1, session.unack_prekey_id);
     }
     proto_field_bytes(body, 2, base_key);
     proto_field_bytes(body, 3, identity_key);
     proto_field_bytes(body, 4, signal_message);
-    proto_field_varint(body, 5, device.registration_id as u64);
-    proto_field_varint(body, 6, session.unack_signed_prekey_id as u64);
+    proto_field_varint(body, 5, device.registration_id);
+    proto_field_varint(body, 6, session.unack_signed_prekey_id);
     var out: u8[>..] = [];
     out.push('3');
     out.append(body);

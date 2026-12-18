@@ -320,7 +320,7 @@ fn signal_process_prekey_message(store: SignalStore&,
     }
     session.remote_registration_id = registration_id;
     store.sessions[index] = session;
-    if has_prekey { return prekey_id as i64, true; }
+    if has_prekey { return prekey_id, true; }
     return -1, true;
 }
 

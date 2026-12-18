@@ -17,7 +17,7 @@ fn linking_base32_encode(data: const u8[:]) -> u8[>..] {
     var buffer: u32     = 0;
     var bits:   i64     = 0;
     for byte in data {
-        buffer = (buffer << 8) | (byte as u32);
+        buffer = (buffer << 8) | byte;
         bits += 8;
         while bits >= 5 {
             bits -= 5;

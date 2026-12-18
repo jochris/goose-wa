@@ -123,7 +123,7 @@ to it as `goose-wa-device.bin.signal.bin`.
    phone number, then waits for receipts and a reply, decrypting and
    printing incoming messages; `--dry-run` only logs in, checks prekeys
    and the recipient device list, and listens.
-   Example: `goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180` (implementation: `send_text_message` at `protocol/message/message_send.goose` line 119, `handle_incoming_message` at `protocol/message/message_receive.goose` line 252)
+   Example: `goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180` (implementation: `send_text_message` at `protocol/message/message_send.goose` line 119, `handle_incoming_message` at `protocol/message/message_receive.goose` line 262)
 3. **Groups: list, send, listen.** Lists joined groups (`--list`),
    sends one test text message to a group (`--send <group-jid>`), or
    just listens, decrypting direct and group messages.
@@ -139,7 +139,7 @@ to it as `goose-wa-device.bin.signal.bin`.
    reply to it, a reaction to it, and a sticker carrying EXIF
    pack/author metadata, in a DM (`--dm`) or group (`--only-me` /
    `--send`).
-   Example: `goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 --dm 6281234567890 sticker.webp` (implementation: `send_quoted_text_message` at `protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at line 207, `send_sticker_message_with_metadata` at `protocol/media/sticker_metadata.goose` line 264)
+   Example: `goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 --dm 6281234567890 sticker.webp` (implementation: `send_quoted_text_message` at `protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at line 207, `send_sticker_message_with_metadata` at `protocol/media/sticker_metadata.goose` line 263)
 6. **High-level client facade.** Connects with a paired identity,
    announces presence, lists joined groups, and reads one event, all
    through `WaClient` without touching transport/session/store.
@@ -533,7 +533,7 @@ incoming message's id) and the quoted sender's JID.
 Implementation: `send_quoted_text_message` at
 `protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at
 line 207, and `send_sticker_message_with_metadata` at
-`protocol/media/sticker_metadata.goose` line 264.
+`protocol/media/sticker_metadata.goose` line 263.
 
 A reaction is a `ReactionMessage` (waE2E field 46) keyed by the target
 message: chat JID, from-me flag, target id, and the target sender as

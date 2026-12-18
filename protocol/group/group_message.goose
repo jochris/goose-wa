@@ -394,7 +394,7 @@ fn send_group_text_message_impl(transport: Transport&,
         sender_key_distribution_bytes(
             store.sender_keys[record_index].states[0]));
     result.sender_iteration =
-        store.sender_keys[record_index].states[0].iteration as i64;
+        store.sender_keys[record_index].states[0].iteration;
     let padded, pad_ok = wa_pad_message(wa_text_message_bytes(text));
     if !pad_ok { return result, false; }
     let skmsg, skmsg_ok = sender_key_encrypt(store, group_id, own, padded);

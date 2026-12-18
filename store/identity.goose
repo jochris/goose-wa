@@ -46,7 +46,7 @@ fn new_device_identity() -> DeviceIdentity, bool {
     if !random_bytes(random) { return device, false; }
     device.registration_id =
         ((random[0] as u32) << 24) | ((random[1] as u32) << 16) |
-        ((random[2] as u32) << 8) | (random[3] as u32);
+        ((random[2] as u32) << 8) | random[3];
     device.registration_id = device.registration_id & 16383;
     if device.registration_id == 0 { device.registration_id = 1; }
     for i in 32 { device.adv_secret[i] = random[4 + i]; }
@@ -95,10 +95,10 @@ fn device_identity_from_bytes(data: const u8[:]) -> DeviceIdentity, bool {
     let version = data[4];
     device.registration_id =
         ((data[5] as u32) << 24) | ((data[6] as u32) << 16) |
-        ((data[7] as u32) << 8) | (data[8] as u32);
+        ((data[7] as u32) << 8) | data[8];
     device.signed_prekey_id =
         ((data[9] as u32) << 24) | ((data[10] as u32) << 16) |
-        ((data[11] as u32) << 8) | (data[12] as u32);
+        ((data[11] as u32) << 8) | data[12];
     var ok = false;
     device.noise, ok = key_pair_from_private(data[13..45]);
     if !ok { return device, false; }
@@ -111,7 +111,7 @@ fn device_identity_from_bytes(data: const u8[:]) -> DeviceIdentity, bool {
     if jid_len > 32 || data.len < 144 + jid_len { return device, false; }
     device.jid_user = data[142..142 + jid_len];
     device.device_id =
-        ((data[142 + jid_len] as u16) << 8) | (data[143 + jid_len] as u16);
+        ((data[142 + jid_len] as u16) << 8) | data[143 + jid_len];
     var cursor = 144 + jid_len;
     if version == 1 {
         if data.len != cursor { return device, false; }
@@ -125,7 +125,7 @@ fn device_identity_from_bytes(data: const u8[:]) -> DeviceIdentity, bool {
         device.lid_user = data[cursor..cursor + lid_len];
         cursor += lid_len;
         let account_len =
-            ((data[cursor] as i64) << 8) | (data[cursor + 1] as i64);
+            ((data[cursor] as i64) << 8) | data[cursor + 1];
         cursor += 2;
         if account_len > 512 || cursor + account_len != data.len {
             return device, false;

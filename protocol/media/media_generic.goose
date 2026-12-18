@@ -249,7 +249,7 @@ fn webp_dimensions(data: const u8[:]) -> i64, i64, bool, bool {
         return width, height, animated, width > 0 && height > 0;
     }
     if data[12..16] == "VP8L" && data.len >= 25 && data[20] == 47 {
-        let bits = (data[21] as i64) | ((data[22] as i64) << 8) |
+        let bits = data[21] | ((data[22] as i64) << 8) |
                    ((data[23] as i64) << 16) | ((data[24] as i64) << 24);
         let width = 1 + (bits & 16383);
         let height = 1 + ((bits >> 14) & 16383);
@@ -262,9 +262,9 @@ fn webp_dimensions(data: const u8[:]) -> i64, i64, bool, bool {
            data[cursor + 5] != 42 {
             return 0, 0, animated, false;
         }
-        let width = ((data[cursor + 6] as i64) |
+        let width = (data[cursor + 6] |
                      ((data[cursor + 7] as i64) << 8)) & 16383;
-        let height = ((data[cursor + 8] as i64) |
+        let height = (data[cursor + 8] |
                       ((data[cursor + 9] as i64) << 8)) & 16383;
         return width, height, animated, width > 0 && height > 0;
     }

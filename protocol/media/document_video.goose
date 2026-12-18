@@ -162,7 +162,7 @@ fn read_be_u64(data: const u8[:], at: i64) -> i64, bool {
     if at < 0 || at + 8 > data.len { return 0, false; }
     var value: i64 = 0;
     for i in 8 {
-        value = (value << 8) | (data[at + i] as i64);
+        value = (value << 8) | data[at + i];
     }
     return value, true;
 }
@@ -325,12 +325,12 @@ fn wa_document_message_bytes(uploaded: UploadedMedia) -> u8[>..] {
     if uploaded.caption.len > 0 {
         proto_field_bytes(document, 20, uploaded.caption);
     }
-    var message: u8[>..] = [];
-    proto_field_bytes(message, 7, document);
-    if uploaded.caption.len == 0 { return message; }
-    var wrapper: u8[>..] = [];
-    proto_field_bytes(wrapper, 1, message);
     var out: u8[>..] = [];
+    proto_field_bytes(out, 7, document);
+    if uploaded.caption.len == 0 { return out; }
+    var wrapper: u8[>..] = [];
+    proto_field_bytes(wrapper, 1, out);
+    out = [];
     proto_field_bytes(out, 53, wrapper);
     return out;
 }

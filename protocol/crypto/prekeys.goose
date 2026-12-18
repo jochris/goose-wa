@@ -125,7 +125,7 @@ fn parse_prekey_node(tree: BinaryNodeTree&, node: i64)
         return 0, pub, signature, false;
     }
     let id = ((id_bytes[0] as u32) << 16) | ((id_bytes[1] as u32) << 8) |
-             (id_bytes[2] as u32);
+             id_bytes[2];
     for i in 32 { pub[i] = value[i]; }
     if node_tag(tree, node) == "skey" {
         let signature_node = node_child(tree, node, "signature");
@@ -150,7 +150,7 @@ fn parse_prekey_bundle(tree: BinaryNodeTree&, user_node: i64,
     bundle.registration_id =
         ((registration[0] as u32) << 24) |
         ((registration[1] as u32) << 16) |
-        ((registration[2] as u32) << 8) | (registration[3] as u32);
+        ((registration[2] as u32) << 8) | registration[3];
     var keys_node = node_child(tree, user_node, "keys");
     if keys_node < 0 { keys_node = user_node; }
     let identity_node = node_child(tree, keys_node, "identity");

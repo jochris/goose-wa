@@ -38,7 +38,7 @@ fn main() {
     var exif_count: i64 = 0;
     var cursor:     i64 = 12;
     while cursor + 8 <= retagged.len {
-        let size = (retagged[cursor + 4] as i64) |
+        let size = retagged[cursor + 4] |
                    ((retagged[cursor + 5] as i64) << 8) |
                    ((retagged[cursor + 6] as i64) << 16) |
                    ((retagged[cursor + 7] as i64) << 24);
