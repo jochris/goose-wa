@@ -12,10 +12,14 @@ WebSocket transport over TLS (with HTTP CONNECT proxy support), the
 Noise_XX_25519_AESGCM_SHA256 handshake with server certificate
 verification, device registration and login payloads, persistent device
 identity (noise/identity/signed-prekey keys), and phone-number pairing
-codes including the companion_finish key bundle. Verified live against
-web.whatsapp.com: handshake, pair-device refs, and a pairing code issued
-by the server. Message send/receive, media, and groups are not yet
-implemented.
+codes including the companion_finish key bundle, pair-success
+confirmation (device-identity HMAC and account signature verified,
+pair-device-sign sent, assigned JID/device id persisted), and
+reconnect login with the stored identity, including 515 stream-error
+reconnect, ping replies, and the post-login active IQ. Verified live
+against web.whatsapp.com: handshake, pair-device refs, and a pairing
+code issued by the server. Message send/receive, media, and groups
+are not yet implemented.
 
 Native dependencies are bound through `extern` blocks: libsodium
 (`libsodium.so.23`) for Curve25519/Ed25519 and hashes, OpenSSL

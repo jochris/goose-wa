@@ -45,6 +45,21 @@ fn iq_node(id: u8[:], xmlns: u8[:], query_type: u8[:],
     return root;
 }
 
+// Acknowledge a pair-device IQ the way whatsmeow does: an empty iq
+// result carrying the request id back to the server.
+fn ack_pair_device(transport: Transport&, session: NoiseSession&,
+                   tree: BinaryNodeTree&) -> bool {
+    let id, id_ok = node_attribute(tree, 0, "id");
+    if !id_ok { return false; }
+    var pong = BinaryNodeTree {};
+    let root = binary_node_add(pong, -1, "iq");
+    binary_node_add_jid_attribute_components(
+        pong, root, "to", "", "s.whatsapp.net", 0, 0, 0);
+    binary_node_add_attribute(pong, root, "id", id);
+    binary_node_add_attribute(pong, root, "type", "result");
+    return send_node(transport, session, pong);
+}
+
 fn send_node(transport: Transport&, session: NoiseSession&, tree: BinaryNodeTree&) -> bool {
     let encoded, ok = codec_encode_nodes(tree);
     if !ok { return false; }
@@ -139,6 +154,10 @@ fn pair_phone(transport: Transport&, session: NoiseSession&, device: DeviceIdent
         var response = BinaryNodeTree {};
         if !receive_node(transport, session, response) { return [], false; }
         print("recv: ", node_describe(response, 0));
+        if node_child(response, 0, "pair-device") >= 0 {
+            ack_pair_device(transport, session, response);
+            continue;
+        }
         let id, id_ok = node_attribute(response, 0, "id");
         if node_tag(response, 0) != "iq" || !id_ok || id != "goose-pair-1" {
             continue;
@@ -250,4 +269,140 @@ fn handle_code_pair_notification(transport: Transport&, session: NoiseSession&,
         out_tree, out_reg, "link_code_pairing_ref");
     binary_node_set_content(out_tree, ref_out, ref);
     return send_node(transport, session, out_tree);
+}
+
+// Send a pair error IQ, following whatsmeow's sendPairError.
+fn send_pair_error(transport: Transport&, session: NoiseSession&,
+                   id: u8[:], code: u8[:], text: u8[:]) -> bool {
+    var tree = BinaryNodeTree {};
+    let root = binary_node_add(tree, -1, "iq");
+    binary_node_add_jid_attribute_components(
+        tree, root, "to", "", "s.whatsapp.net", 0, 0, 0);
+    binary_node_add_attribute(tree, root, "id", id);
+    binary_node_add_attribute(tree, root, "type", "error");
+    let error_node = binary_node_add(tree, root, "error");
+    binary_node_add_attribute(tree, error_node, "code", code);
+    binary_node_add_attribute(tree, error_node, "text", text);
+    return send_node(transport, session, tree);
+}
+
+// Handle pair-success, following whatsmeow's handlePair: verify the
+// device-identity HMAC against the adv secret and the account
+// signature, sign it with our identity key, store the assigned JID
+// and device id on the device, and confirm with pair-device-sign.
+// Without this confirmation the phone stays on its loading screen
+// and the server never finishes linking. The caller persists the
+// device and reconnects; the server then expects a login payload.
+fn handle_pair_success(transport: Transport&, session: NoiseSession&,
+                       device: DeviceIdentity&,
+                       tree: BinaryNodeTree&) -> bool {
+    let req_id, req_id_ok = node_attribute(tree, 0, "id");
+    let pair_success = node_child(tree, 0, "pair-success");
+    if !req_id_ok || pair_success < 0 { return false; }
+    let identity_node = node_child(tree, pair_success, "device-identity");
+    let device_node = node_child(tree, pair_success, "device");
+    if identity_node < 0 || device_node < 0 { return false; }
+    let container, container_ok = node_content(tree, identity_node);
+    let jid_user, jid_server, jid_device, jid_ok =
+        node_jid_attribute(tree, device_node, "jid");
+    if !container_ok || !jid_ok || jid_user.len == 0 { return false; }
+    // ADVSignedDeviceIdentityHMAC: details=1, HMAC=2, accountType=3.
+    let details_start, details_len, details_ok =
+        proto_find_bytes(container, 1);
+    let hmac_start, hmac_len, hmac_ok = proto_find_bytes(container, 2);
+    if !details_ok || !hmac_ok || hmac_len != 32 {
+        send_pair_error(transport, session, req_id, "500", "internal-error");
+        noise_set_error(session, "pair-success identity container invalid");
+        return false;
+    }
+    let signed_identity =
+        container[details_start..details_start + details_len];
+    let account_type, account_type_ok = proto_find_varint(container, 3);
+    var hmac_input: u8[>..] = [];
+    if account_type_ok && account_type == 1 {
+        // ADVEncryptionType_HOSTED prefix.
+        hmac_input.push(6);
+        hmac_input.push(5);
+    }
+    hmac_input.append(signed_identity);
+    let expected_hmac, expected_ok =
+        hmac_sha256(device.adv_secret, hmac_input);
+    if !expected_ok ||
+       expected_hmac != container[hmac_start..hmac_start + 32] {
+        send_pair_error(transport, session, req_id, "401", "hmac-mismatch");
+        noise_set_error(session, "pair-success HMAC mismatch");
+        return false;
+    }
+    // ADVSignedDeviceIdentity: details=1, accountSignatureKey=2,
+    // accountSignature=3, deviceSignature=4.
+    let inner_start, inner_len, inner_ok =
+        proto_find_bytes(signed_identity, 1);
+    let account_key_start, account_key_len, account_key_ok =
+        proto_find_bytes(signed_identity, 2);
+    let account_sig_start, account_sig_len, account_sig_ok =
+        proto_find_bytes(signed_identity, 3);
+    if !inner_ok || !account_key_ok || account_key_len != 32 ||
+       !account_sig_ok || account_sig_len != 64 {
+        send_pair_error(transport, session, req_id, "500", "internal-error");
+        noise_set_error(session, "pair-success signed identity invalid");
+        return false;
+    }
+    let inner = signed_identity[inner_start..inner_start + inner_len];
+    let account_key =
+        signed_identity[account_key_start..account_key_start + 32];
+    // ADVDeviceIdentity: rawID=1, timestamp=2, keyIndex=3,
+    // accountType=4, deviceType=5. Hosted is 1.
+    let key_index, key_index_ok = proto_find_varint(inner, 3);
+    let device_type, device_type_ok = proto_find_varint(inner, 5);
+    let hosted = device_type_ok && device_type == 1;
+    var account_message: u8[>..] = [];
+    account_message.push(6);
+    account_message.push(if hosted { 5 } else { 0 });
+    account_message.append(inner);
+    account_message.append(device.identity.pub);
+    if !xeddsa_verify(account_key, account_message,
+                      signed_identity[account_sig_start..
+                                      account_sig_start + 64]) {
+        send_pair_error(
+            transport, session, req_id, "401", "signature-mismatch");
+        noise_set_error(session, "pair-success account signature mismatch");
+        return false;
+    }
+    var device_message: u8[>..] = [];
+    device_message.push(6);
+    device_message.push(if hosted { 6 } else { 1 });
+    device_message.append(inner);
+    device_message.append(device.identity.pub);
+    device_message.append(account_key);
+    let device_sig, device_sig_ok =
+        xeddsa_sign(device.identity.priv, device_message);
+    if !device_sig_ok { return false; }
+    // Self-signed identity: same details and account signature, our
+    // device signature, account signature key dropped.
+    var self_signed: u8[>..] = [];
+    proto_field_bytes(self_signed, 1, inner);
+    proto_field_bytes(
+        self_signed, 3,
+        signed_identity[account_sig_start..account_sig_start + 64]);
+    proto_field_bytes(self_signed, 4, device_sig);
+    device.jid_user = jid_user;
+    device.device_id = jid_device;
+    var out_tree = BinaryNodeTree {};
+    let root = binary_node_add(out_tree, -1, "iq");
+    binary_node_add_jid_attribute_components(
+        out_tree, root, "to", "", "s.whatsapp.net", 0, 0, 0);
+    binary_node_add_attribute(out_tree, root, "type", "result");
+    binary_node_add_attribute(out_tree, root, "id", req_id);
+    let sign_node = binary_node_add(out_tree, root, "pair-device-sign");
+    let out_identity = binary_node_add(out_tree, sign_node, "device-identity");
+    var key_index_text: u8[>..] = [];
+    format(key_index_text, if key_index_ok { key_index as i64 } else { 0 });
+    binary_node_add_attribute(
+        out_tree, out_identity, "key-index", key_index_text);
+    binary_node_set_content(out_tree, out_identity, self_signed);
+    if !send_node(transport, session, out_tree) {
+        noise_set_error(session, "failed to send pair-device-sign");
+        return false;
+    }
+    return true;
 }

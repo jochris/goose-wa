@@ -54,6 +54,31 @@ fn node_attribute(tree: BinaryNodeTree&, index: i64, key: u8[:])
     return out, false;
 }
 
+// JID attribute components by key: user, server, device, found.
+fn node_jid_attribute(tree: BinaryNodeTree&, index: i64, key: u8[:])
+    -> u8[>..], u8[>..], u16, bool {
+    var user: u8[>..] = [];
+    var server: u8[>..] = [];
+    if index < 0 || index >= tree.nodes.len { return user, server, 0, false; }
+    let node = tree.nodes[index];
+    for i in node.attribute_start..node.attribute_start + node.attribute_count {
+        let attribute = tree.attributes[i];
+        let attr_key =
+            tree.bytes[attribute.key_start..
+                       attribute.key_start + attribute.key_length];
+        if attr_key == key && attribute.is_jid {
+            user.append(tree.bytes[attribute.jid_user_start..
+                                   attribute.jid_user_start +
+                                   attribute.jid_user_length]);
+            server.append(tree.bytes[attribute.jid_server_start..
+                                     attribute.jid_server_start +
+                                     attribute.jid_server_length]);
+            return user, server, attribute.jid_device, true;
+        }
+    }
+    return user, server, 0, false;
+}
+
 fn node_child(tree: BinaryNodeTree&, parent: i64, tag: u8[:]) -> i64 {
     for i in tree.nodes.len {
         if tree.nodes[i].parent == parent && node_tag(tree, i) == tag {

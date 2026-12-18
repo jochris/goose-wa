@@ -11,6 +11,7 @@ import .protocol.codec.string_decode;
 import .protocol.codec.token;
 import .protocol.codec.token_double;
 import .protocol.codec.token_single;
+import .protocol.connection;
 import .protocol.crypto;
 import .protocol.node_query;
 import .protocol.noise;
