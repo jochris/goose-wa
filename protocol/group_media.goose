@@ -41,6 +41,7 @@ fn send_group_image_message(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, "group info query failed");
         return result, false;
     }
+    lid_pn_remember_group(store, info);
     result.participant_count = info.participants.len;
     result.addressing_mode = info.addressing_mode;
     if info.participants.len == 0 {

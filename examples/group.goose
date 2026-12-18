@@ -85,6 +85,8 @@ fn handle_node(transport: goose_wa::Transport&,
             transport, session, device, store, store_path, tree);
         print("message id=", incoming.id,
               " chat=", goose_wa::jid_string(incoming.chat),
+              " sender=", goose_wa::jid_string(incoming.sender),
+              " sender_pn=", goose_wa::jid_string(incoming.sender_pn),
               " sender_server=", incoming.sender.server,
               " sender_device=", incoming.sender.device,
               " from_me=", incoming.is_from_me,
@@ -318,7 +320,9 @@ fn send_group(transport: goose_wa::Transport&,
 fn print_group_info(transport: goose_wa::Transport&,
                     session: goose_wa::NoiseSession&,
                     pending: goose_wa::PendingNodes&,
-                    ids: goose_wa::RequestIds&, group_jid_text: u8[:]) {
+                    ids: goose_wa::RequestIds&,
+                    store: goose_wa::SignalStore&, store_path: u8[:],
+                    group_jid_text: u8[:]) {
     let group, group_ok = goose_wa::parse_jid(group_jid_text);
     if !group_ok || group.server != "g.us" {
         print("not a group jid: ", group_jid_text);
@@ -333,10 +337,18 @@ fn print_group_info(transport: goose_wa::Transport&,
     print("group info subject=", info.subject,
           " addressing=", info.addressing_mode,
           " participants=", info.participants.len);
+    goose_wa::lid_pn_remember_group(store, info);
+    goose_wa::save_signal_store(store_path, store);
     for p in info.participants.len {
+        let resolved, resolved_ok = goose_wa::resolve_lid_to_pn(
+            store, info.participants[p]);
+        let resolved_text: u8[>..] =
+            if resolved_ok { goose_wa::jid_string(resolved) } else { "" };
         print("participant ", goose_wa::jid_string(info.participants[p]),
-              " alternate=", goose_wa::jid_string(info.alternates[p]));
+              " alternate=", goose_wa::jid_string(info.alternates[p]),
+              " resolved_pn=", resolved_text);
     }
+    print("lid_mappings=", store.lid_mappings.len);
 }
 
 fn main() {
@@ -491,7 +503,8 @@ fn main() {
                           store_path);
         }
         if info_to.len > 0 {
-            print_group_info(transport, session, pending, ids, info_to);
+            print_group_info(transport, session, pending, ids, store,
+                             store_path, info_to);
             drain_pending(transport, session, pending, ids, device, store,
                           store_path);
         }

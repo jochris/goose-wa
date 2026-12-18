@@ -6,6 +6,8 @@ struct IncomingText {
     id:                       u8[..128],
     chat:                     JID,
     sender:                   JID,
+    sender_pn:                JID,
+    sender_lid:               JID,
     timestamp:                i64,
     push_name:                u8[..128],
     enc_type:                 u8[..16],
@@ -254,7 +256,8 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
                            store_path: u8[:], tree: BinaryNodeTree&)
     -> IncomingText, bool {
     var incoming = IncomingText {
-        id:                       "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
+        id:                       "", chat: JID { .. }, sender: JID { .. },
+        sender_pn: JID { .. }, sender_lid: JID { .. }, timestamp: 0,
         push_name:                "", enc_type: "", is_from_me: false, is_group: false,
         decrypted:                false, has_image: false, image: ImageInfo {},
         has_sticker:              false, sticker: StickerInfo {}, has_audio: false,
@@ -294,6 +297,15 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
     }
     incoming.chat = chat;
     incoming.sender = sender;
+    var learned = lid_pn_harvest_node(store, tree, 0);
+    if lid_pn_remember_own(store, device) { learned += 1; }
+    let resolved_pn, resolved_pn_ok = resolve_lid_to_pn(store, sender);
+    if resolved_pn_ok { incoming.sender_pn = resolved_pn; }
+    let resolved_lid, resolved_lid_ok = resolve_pn_to_lid(store, sender);
+    if resolved_lid_ok { incoming.sender_lid = resolved_lid; }
+    if learned > 0 && store_path.len > 0 {
+        save_signal_store(store_path, store);
+    }
     var encryption_sender = sender;
     if sender.server == SERVER_USER {
         var alt, alt_ok = jid_from_node(tree, 0, "sender_lid");

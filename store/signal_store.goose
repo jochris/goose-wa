@@ -24,7 +24,7 @@ fn store_push_i64(out: u8[>..]&, value: i64) {
 fn signal_store_bytes(store: SignalStore&) -> u8[>..] {
     var out: u8[>..] = [];
     out.append("GWSG");
-    out.push(2);
+    out.push(3);
     store_push_u32(out, store.next_prekey_id);
     store_push_u16(out, store.prekeys.len);
     for prekey in store.prekeys {
@@ -99,6 +99,13 @@ fn signal_store_bytes(store: SignalStore&) -> u8[>..] {
             }
         }
     }
+    store_push_u16(out, store.lid_mappings.len);
+    for mapping in store.lid_mappings {
+        out.push(mapping.lid.len as! u8);
+        out.append(mapping.lid);
+        out.push(mapping.pn.len as! u8);
+        out.append(mapping.pn);
+    }
     return out;
 }
 
@@ -162,7 +169,7 @@ fn signal_store_from_bytes(data: u8[:], store: SignalStore&) -> bool {
     let magic = store_read_bytes(reader, 4);
     let version = store_read_u8(reader);
     if !reader.ok || magic != "GWSG" ||
-       (version != 1 && version != 2) {
+       (version != 1 && version != 2 && version != 3) {
         return false;
     }
     store.next_prekey_id = store_read_u32(reader);
@@ -243,7 +250,7 @@ fn signal_store_from_bytes(data: u8[:], store: SignalStore&) -> bool {
         session.sender_ratchet = ratchet;
         store.sessions.push(session);
     }
-    if version == 2 {
+    if version >= 2 {
         let record_count = store_read_u16(reader);
         for i in record_count {
             let group = store_read_bytes(reader, store_read_u8(reader));
@@ -280,6 +287,18 @@ fn signal_store_from_bytes(data: u8[:], store: SignalStore&) -> bool {
                 record.states[state_index] = state;
             }
             store.sender_keys.push(record);
+        }
+    }
+    if version == 3 {
+        let mapping_count = store_read_u16(reader);
+        for i in mapping_count {
+            let lid = store_read_bytes(reader, store_read_u8(reader));
+            let pn = store_read_bytes(reader, store_read_u8(reader));
+            if !reader.ok || lid.len == 0 || lid.len > 64 ||
+               pn.len == 0 || pn.len > 64 {
+                return false;
+            }
+            store.lid_mappings.push(LidPnMapping { lid: lid, pn: pn });
         }
     }
     return reader.ok && reader.cursor == reader.data.len;

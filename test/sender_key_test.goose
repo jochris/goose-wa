@@ -124,7 +124,7 @@ fn main() {
     assert(legacy.next_prekey_id == 7);
     assert(legacy.sender_keys.len == 0);
     let upgraded = goose_wa::signal_store_bytes(legacy);
-    assert(upgraded[4] == 2);
+    assert(upgraded[4] == 3);
     var legacy_reloaded = goose_wa::SignalStore {};
     assert(goose_wa::signal_store_from_bytes(upgraded, legacy_reloaded));
 

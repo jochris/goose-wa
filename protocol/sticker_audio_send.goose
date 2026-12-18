@@ -265,6 +265,7 @@ fn send_group_prepared_message(transport: Transport&,
         noise_set_error(session, "group info query failed");
         return false;
     }
+    lid_pn_remember_group(store, info);
     result.participants = info.participants.len;
     result.addressing_mode = info.addressing_mode;
     if info.participants.len == 0 {

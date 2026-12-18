@@ -19,6 +19,7 @@ import .protocol.group_media;
 import .protocol.group_message;
 import .protocol.http_client;
 import .protocol.interactive;
+import .protocol.lid_pn;
 import .protocol.media;
 import .protocol.media_generic;
 import .protocol.message_receive;
