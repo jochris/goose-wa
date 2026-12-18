@@ -3,20 +3,31 @@
 A WhatsApp Web client library written in Goose.
 
 The public API is being developed around client configuration, pairing,
-JIDs, messages, and events. The current implementation is local-only; network
-transport, cryptography, and session persistence are not yet implemented.
+JIDs, messages, and events.
 
 Implemented so far: JID construction, parsing, formatting, AD-JID agent
-handling, Signal address usernames, and partial binary string/node codecs.
-Client networking, authentication, session persistence, and message transport
-remain unimplemented.
+handling, Signal address usernames, the complete binary string/node codec
+(all 235 single-byte and 1024 double-byte tokens, dictionary version 3),
+WebSocket transport over TLS (with HTTP CONNECT proxy support), the
+Noise_XX_25519_AESGCM_SHA256 handshake with server certificate
+verification, device registration and login payloads, persistent device
+identity (noise/identity/signed-prekey keys), and phone-number pairing
+codes including the companion_finish key bundle. Verified live against
+web.whatsapp.com: handshake, pair-device refs, and a pairing code issued
+by the server. Message send/receive, media, and groups are not yet
+implemented.
+
+Native dependencies are bound through `extern` blocks: libsodium
+(`libsodium.so.23`) for Curve25519/Ed25519 and hashes, OpenSSL
+(`libssl`/`libcrypto`) for TLS, AES-GCM/CTR, PBKDF2, and bignums.
 
 ## Package layout
 
 - `goose_wa.goose`: package entry point and module imports
 - `client/`: client facade and connection state
 - `pairing/`: QR and phone-pairing types
-- `protocol/`: transport state and, later, wire protocol layers
+- `protocol/`: websocket transport, Noise handshake, crypto, protobuf
+  wire encoding, and node query helpers
 - `protocol/codec/`: binary string and node-tree encoding and decoding
 - `store/`: device/session storage abstractions
 - `types/`: JIDs and message data types
@@ -28,11 +39,10 @@ remain unimplemented.
 Protocol modules can be organized under `protocol/` by transport, codec, and
 cryptography concerns; storage backends belong under `store/`.
 
-The codec currently supports raw lengths, packed numeric/hex strings, selected
-single- and double-byte tokens, nested binary-node trees, and JID-pair,
-AD-JID, FB-JID, and Interop-JID encodings. All four double-byte dictionary
-pages can be supplied at runtime; the bundled token list remains partial.
-Network functionality remains unimplemented.
+The codec supports raw lengths, packed numeric/hex strings, the complete
+single- and double-byte token dictionaries, nested binary-node trees, and
+JID-pair, AD-JID, FB-JID, and Interop-JID encodings. A runtime dictionary
+can still be supplied for experiments.
 
 ## Use locally
 
@@ -50,6 +60,13 @@ Run the API and codec tests with:
 ```sh
 goose run test/client_test.goose
 goose run test/codec_test.goose
+goose run test/token_test.goose
+goose run test/crypto_test.goose
+goose run test/identity_test.goose
 ```
 
-The Goose compiler fetches no dependencies for this scaffold.
+Request a pairing code (identity persists in the given file):
+
+```sh
+goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin
+```
