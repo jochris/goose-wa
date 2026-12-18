@@ -119,7 +119,7 @@ fn send_group_image_message(transport: Transport&, session: NoiseSession&,
     let participants_node = binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
-        distribution);
+        distribution, "media");
     result.devices = added;
     result.pkmsg_count = pkmsg_count;
     if added == 0 {

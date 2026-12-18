@@ -3,12 +3,12 @@
 A WhatsApp Web client library written in [Goose](https://goose-lang.dev),
 implementing the WhatsApp multi-device protocol from scratch: binary node
 codec, Noise handshake, pairing, Signal end-to-end encryption for direct
-messages, sender-key encryption for group messages, and encrypted image
-media upload/download.
+messages, sender-key encryption for group messages, and encrypted media
+upload/download (image, sticker, and audio).
 
 > **Status: alpha.** The protocol core works end to end against
 > `web.whatsapp.com` (pairing, reconnect login, direct text messages, and
-> group text and image messages), but the API is still low-level and
+> group text and media messages), but the API is still low-level and
 > blocking: the
 > caller drives the connection loop, like the programs in `examples/`.
 > The high-level `Client` facade in `client/` is only a skeleton and is
@@ -25,6 +25,8 @@ media upload/download.
 - [Direct messages](#direct-messages)
 - [Group messages](#group-messages)
 - [Image media](#image-media)
+- [Sticker and audio media](#sticker-and-audio-media)
+- [Quoted replies and reactions](#quoted-replies-and-reactions)
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
 - [Examples](#examples)
@@ -51,8 +53,11 @@ media upload/download.
 | Group info and joined-group list (`w:g2`) | Implemented, live-verified |
 | Group text messages: sender-key distribution, `skmsg` encrypt/decrypt, skipped keys, participant list hash | Implemented, unit-tested (incl. cross-checked against libsignal) and live-verified |
 | Image media: encrypted upload, DM and group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified |
-| Other media (video/audio/document/sticker) | Not implemented |
-| Reactions, polls, edits, revokes, quoted/context info | Not implemented (incoming text extraction only) |
+| Sticker media: WebP upload, DM and group send, incoming parse, download/decrypt, EXIF pack/author metadata | Implemented, unit-tested and live-verified (DM) |
+| Audio media: Ogg/MP3/WAV/MP4/FLAC upload, audio and voice-note (PTT) DM/group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM voice note) |
+| Other media (video/document) | Not implemented |
+| Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
+| Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
 | History sync, app state sync, contacts/profile, blocklist, presence subscription | Not implemented |
@@ -157,6 +162,28 @@ goose run examples/media.goose -- goose-wa-device.bin 60 \
 # Or send to the joined group whose subject is exactly "Only Me":
 goose run examples/media.goose -- goose-wa-device.bin 60 \
     --only-me photo.jpg "halo gambar"
+
+# Stickers (WebP) and voice notes (Ogg Opus) work the same way, in DMs
+# and groups; incoming stickers/audio are downloaded to /tmp too:
+goose run examples/media.goose -- goose-wa-device.bin 60 \
+    --dm-sticker 6281234567890 sticker.webp
+goose run examples/media.goose -- goose-wa-device.bin 60 \
+    --dm-voice 6281234567890 voice.ogg 2
+goose run examples/media.goose -- goose-wa-device.bin 60 \
+    --only-me-sticker sticker.webp
+goose run examples/media.goose -- goose-wa-device.bin 60 \
+    --only-me-voice voice.ogg 2
+```
+
+### 5. Quoted reply, reaction, sticker metadata
+
+```sh
+# Send a text, a quoted reply to it, a reaction to it, and a sticker
+# carrying EXIF pack/author metadata, all in one DM (or group):
+goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 \
+    --dm 6281234567890 sticker.webp
+goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 \
+    --only-me sticker.webp
 ```
 
 ## Concepts
@@ -285,6 +312,14 @@ struct IncomingText {
     decrypted:  bool,
     has_image:  bool,
     image:      ImageInfo,  // valid when has_image is true
+    has_sticker: bool,
+    sticker:    StickerInfo, // valid when has_sticker is true
+    has_audio:  bool,
+    audio:      AudioInfo,   // valid when has_audio is true
+    has_quote:  bool,
+    quoted:     QuotedMessage, // valid when has_quote is true
+    has_reaction: bool,
+    reaction:   ReactionInfo,  // valid when has_reaction is true
     text:       u8[>..],    // text, or the image caption
 }
 ```
@@ -293,8 +328,12 @@ Text extraction covers conversation text, extended text, device-sent
 wrappers, and the ephemeral/view-once wrappers. Image messages set
 `has_image`, fill `image` (URL, direct path, mimetype, caption, media
 key, file hashes, length, dimensions), and copy the caption into
-`text`. Other message types decrypt successfully but yield empty
-`text` for now.
+`text`. Sticker and audio messages set `has_sticker` / `has_audio` and
+fill `sticker` / `audio` the same way. Quoted replies set `has_quote`
+and fill `quoted` (stanza id, participant, remote JID, quoted text);
+reactions set `has_reaction` and fill `reaction` (target id/chat/
+participant, from-me flag, emoji text, sender timestamp). Other message
+types decrypt successfully but yield empty `text` for now.
 
 If a recognized enc node cannot be decrypted, a retry receipt is sent
 (with our key bundle when a group sender key is missing or on later
@@ -441,6 +480,112 @@ honors the same `https_proxy` CONNECT tunnel as the WebSocket
 transport. No JPEG thumbnail is generated yet; recipients fetch the
 full image from the direct path.
 
+## Sticker and audio media
+
+Stickers are WebP images (static or animated; dimensions are read from
+the VP8/VP8L/VP8X header). They reuse the image media path — HKDF info
+`WhatsApp Image Keys`, upload to `/mms/image/<token>` — but travel as a
+`StickerMessage` protobuf (waE2E field 26) with `mediatype="sticker"`
+on the enc node:
+
+```goose
+var plaintext: u8[>..] = [];
+read_file("sticker.webp", plaintext);
+let result, ok = goose_wa::send_sticker_message(
+    transport, session, pending, ids, device, store, store_path,
+    "6281234567890", plaintext);
+// or send_group_sticker_message(..., group_jid, plaintext)
+// result: SendMediaResult with id, ack_error, participants/devices,
+//         pkmsg_count, media_type, uploaded, sticker, audio
+```
+
+Audio files (Ogg/Opus, MP3, WAV, MP4/M4A, FLAC, detected from the file
+header) use HKDF info `WhatsApp Audio Keys` and upload to
+`/mms/audio/<token>`. They travel as an `AudioMessage` protobuf (waE2E
+field 8). Pass `ptt=true` for a voice note (`mediatype="ptt"`, the
+blue-microphone bubble) or `ptt=false` for a plain audio file
+(`mediatype="audio"`). `seconds` is the duration shown in the bubble;
+pass 0 to have it derived from an Ogg Opus stream's granule position.
+A 64-bucket waveform is generated and attached:
+
+```goose
+var plaintext: u8[>..] = [];
+read_file("voice.ogg", plaintext);
+let result, ok = goose_wa::send_audio_message(
+    transport, session, pending, ids, device, store, store_path,
+    "6281234567890", plaintext, 0, true);
+// or send_group_audio_message(..., group_jid, plaintext, 0, true)
+```
+
+Incoming stickers and audio arrive through `handle_incoming_message`
+as `incoming.sticker` / `incoming.audio` (URL, direct path, mimetype,
+media key, hashes, length, dimensions or duration/PTT/waveform).
+Download and decrypt them with `download_sticker_media` /
+`download_audio_media` and a fresh `MediaConnection`, exactly like
+images; hashes and the truncated HMAC are verified before the
+plaintext is returned. The media example downloads incoming stickers
+to `/tmp/goose-wa-incoming-<id>.webp` and audio to
+`/tmp/goose-wa-incoming-<id>.ogg` (or `.mp3`/`.m4a`/`.wav`).
+
+Sticker pack metadata (pack name, publisher/author, emojis) lives in a
+WebP `EXIF` chunk holding the WhatsApp sticker JSON, not in the
+protobuf. `webp_with_sticker_metadata` rewrites a WebP in place
+semantics: it drops any existing `EXIF` chunk, sets the EXIF flag in
+`VP8X` (synthesizing a `VP8X` chunk for plain VP8/VP8L files), and
+appends the new chunk. `parse_sticker_metadata` reads it back, for
+example from a downloaded incoming sticker. The send helpers do the
+rewrite before upload:
+
+```goose
+let metadata = goose_wa::sticker_metadata("test", "test", "🔥");
+let result, ok = goose_wa::send_sticker_message_with_metadata(
+    transport, session, pending, ids, device, store, store_path,
+    "6281234567890", plaintext, metadata);
+// or send_group_sticker_message_with_metadata(..., group_jid,
+//                                              plaintext, metadata)
+```
+
+`sticker_metadata(pack_name, publisher, emojis)` takes a
+comma-separated emoji list; the pack id defaults to
+`publisher/pack_name` unless `StickerMetadata.pack_id` is set directly.
+
+## Quoted replies and reactions
+
+A quoted reply is an `ExtendedTextMessage` (waE2E field 6) whose
+`ContextInfo` (field 17) names the quoted stanza id, its sender
+(`participant`), the quoted message itself, and, in groups, the group
+as `remoteJid`. Build the quote from the id a send returned (or an
+incoming message's id) and the quoted sender's JID:
+
+```goose
+let quoted = goose_wa::quoted_text_message(
+    first_result.id, own_jid, "test");
+let result, ok = goose_wa::send_quoted_text_message(
+    transport, session, pending, ids, device, store, store_path,
+    "6281234567890", "test", quoted);
+// or send_group_quoted_text_message(..., group_jid, "test", quoted)
+```
+
+A reaction is a `ReactionMessage` (waE2E field 46) keyed by the target
+message: chat JID, from-me flag, target id, and the target sender as
+`participant` for other people's group messages. It travels with stanza
+`type="reaction"` and `decrypt-fail="hide"` on the enc nodes. An empty
+reaction text removes a previous reaction:
+
+```goose
+let result, ok = goose_wa::send_reaction_message(
+    transport, session, pending, ids, device, store, store_path,
+    "6281234567890", first_result.id, true, "🔥");
+// or send_group_reaction_message(..., group_jid, target_id,
+//                                target_sender_jid, false, "🔥")
+```
+
+Both return `SendMediaResult` with `media_type` `"quote"` or
+`"reaction"` and the usual id/ack fields. Incoming quoted replies and
+reactions are parsed by `handle_incoming_message` into
+`incoming.quoted` / `incoming.reaction`.
+
+
 ## API reference
 
 Everything is in the `goose_wa` namespace. Functions that can fail return
@@ -576,6 +721,41 @@ Not yet wired to the protocol; provided for API shape only.
 | `MediaConnection`, `UploadedImage`, `ImageInfo`, `SendGroupImageResult` | Result types (see above) |
 | `https_request(host, method, path, body, content_type) -> HttpResponse, u8[>..], bool` | Minimal HTTPS client used for media hosts |
 
+### Sticker and audio media (`protocol/media_generic.goose`, `sticker_audio.goose`, `sticker_audio_send.goose`, `sticker_metadata.goose`)
+
+| Function / type | Notes |
+| --- | --- |
+| `send_sticker_message(transport, session, pending, ids, device, store, store_path, recipient_phone, plaintext) -> SendMediaResult, bool` | Upload a WebP sticker, then send to a DM and wait for the ack |
+| `send_group_sticker_message(transport, session, pending, ids, device, store, store_path, group, plaintext) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `send_audio_message(transport, session, pending, ids, device, store, store_path, recipient_phone, plaintext, seconds, ptt) -> SendMediaResult, bool` | Upload audio, then send to a DM; `ptt=true` is a voice note, `seconds=0` derives Ogg Opus duration |
+| `send_group_audio_message(transport, session, pending, ids, device, store, store_path, group, plaintext, seconds, ptt) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `upload_sticker_media(connection, plaintext)`, `download_sticker_media(connection, sticker)` | Encrypted WebP upload/download (image media keys) |
+| `upload_audio_media(connection, plaintext, seconds, ptt)`, `download_audio_media(connection, audio)` | Encrypted audio upload/download (audio media keys) |
+| `parse_sticker_info(data, sticker) -> bool`, `parse_audio_info(data, audio) -> bool` | Extract `StickerInfo` / `AudioInfo` from a decrypted waE2E message |
+| `wa_sticker_message_bytes(uploaded)`, `wa_audio_message_bytes(uploaded, waveform)` | Build the waE2E sticker/audio protobufs |
+| `webp_dimensions(data) -> i64, i64, bool, bool` | Width, height, animated flag, ok for VP8/VP8L/VP8X WebP |
+| `audio_mimetype(data)`, `ogg_opus_seconds(data)`, `audio_waveform(data)` | Audio header detection, Ogg Opus duration, 64-bucket waveform |
+| `encrypt_media_for(plaintext, media_key, info)`, `decrypt_media_for(encrypted, media_key, file_sha256, file_enc_sha256, info)` | Generic media encryption primitives keyed by HKDF info string |
+| `UploadedMedia`, `StickerInfo`, `AudioInfo`, `SendMediaResult` | Result types (see above) |
+| `sticker_metadata(pack_name, publisher, emojis) -> StickerMetadata` | EXIF pack/author metadata; `emojis` is comma-separated |
+| `webp_with_sticker_metadata(webp, metadata) -> u8[>..], bool` | Rewrite a WebP with the WhatsApp sticker EXIF chunk (replaces any existing one) |
+| `parse_sticker_metadata(webp, metadata) -> bool` | Read pack id/name/publisher/emojis back from a WebP EXIF chunk |
+| `send_sticker_message_with_metadata(..., recipient_phone, plaintext, metadata) -> SendMediaResult, bool` | Tag with EXIF metadata, upload, send to a DM |
+| `send_group_sticker_message_with_metadata(..., group, plaintext, metadata) -> SendMediaResult, bool` | Same, to a group via sender key |
+
+### Quoted replies and reactions (`protocol/quote_reaction.goose`)
+
+| Function / type | Notes |
+| --- | --- |
+| `quoted_text_message(stanza_id, participant, text) -> QuotedMessage` | Quote descriptor for a text message |
+| `send_quoted_text_message(..., recipient_phone, text, quoted) -> SendMediaResult, bool` | Send a quoted reply in a DM and wait for the ack |
+| `send_group_quoted_text_message(..., group, text, quoted) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `send_reaction_message(..., recipient_phone, target_id, target_from_me, reaction) -> SendMediaResult, bool` | React in a DM; empty `reaction` removes it |
+| `send_group_reaction_message(..., group, target_id, target_sender, target_from_me, reaction) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `parse_quoted_info(data, quoted) -> bool`, `parse_reaction_info(data, reaction) -> bool` | Extract `QuotedMessage` / `ReactionInfo` from a decrypted waE2E message |
+| `wa_quoted_text_message_bytes(text, quoted)`, `wa_reaction_message_bytes(chat, sender, from_me, target_id, reaction, timestamp_ms)`, `wa_context_info_bytes(quoted)`, `wa_message_key_bytes(chat, sender, from_me, target_id)` | Build the waE2E protobufs |
+| `QuotedMessage`, `ReactionInfo` | Quote/reaction descriptors (see above) |
+
 ### Binary nodes and codec (`protocol/codec/`, `protocol/node_query.goose`, `goose_wa.goose`)
 
 | Function / type | Notes |
@@ -641,7 +821,13 @@ goose-wa/
 │   ├── message_receive.goose Message receiving, receipts, acks, privacy tokens
 │   ├── http_client.goose   Minimal HTTPS client for media hosts
 │   ├── media.goose         Image media connection, upload/download, protobuf
+│   ├── dm_media.goose      Direct image message sending
 │   ├── group_media.goose   Group image message sending
+│   ├── media_generic.goose Generic media encrypt/upload/download, WebP/audio headers
+│   ├── sticker_audio.goose Sticker/audio upload, download, protobuf
+│   ├── sticker_audio_send.goose Sticker/audio DM and group sending
+│   ├── sticker_metadata.goose Sticker EXIF pack/author metadata
+│   ├── quote_reaction.goose Quoted replies and reactions, DM and group
 │   └── group_message.goose Group info/list, group text message sending
 ├── store/
 │   ├── device.goose        Device store kinds
@@ -655,7 +841,8 @@ goose-wa/
 │   ├── pair.goose          Pairing code and reconnect login
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
-│   └── media.goose         Send a group image, verify download, listen
+│   ├── media.goose         Send image/sticker/audio media, listen and download incoming media
+│   └── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
 └── test/                   Executable tests (see below)
 ```
 
@@ -672,7 +859,8 @@ one.
 | `examples/pair.goose` | `goose run examples/pair.goose -- [phone] [identity-file]` | Pairing code (when unpaired) or reconnect login; prints incoming nodes |
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
-| `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption]]` | Sends a group image, downloads the uploaded copy back to verify it, then listens and downloads incoming images to `/tmp` |
+| `examples/quote_reaction.goose` | `goose run examples/quote_reaction.goose -- [identity-file] [wait-seconds] [--dm <phone> <webp> \| --only-me <webp> \| --send <group-jid> <webp>]` | Sends a text, a quoted reply, a reaction, and an EXIF-tagged sticker, then listens |
+| `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption] \| --dm <phone> <image> [caption] \| --dm-sticker <phone> <webp> \| --dm-audio <phone> <audio> [seconds] \| --dm-voice <phone> <ogg> [seconds] \| --only-me-sticker <webp> \| --only-me-audio <audio> [seconds] \| --only-me-voice <ogg> [seconds] \| --send-sticker <group-jid> <webp> \| --send-audio <group-jid> <audio> [seconds] \| --send-voice <group-jid> <ogg> [seconds]]` | Sends image/sticker/audio media to a DM or group, then listens and downloads incoming media to `/tmp` |
 
 All examples default to `goose-wa-device.bin` as the identity file and
 keep the signal store next to it as `goose-wa-device.bin.signal.bin`.
@@ -691,6 +879,8 @@ goose run test/identity_test.goose     # device identity persistence
 goose run test/signal_test.goose       # two-party Signal sessions, store round trip
 goose run test/sender_key_test.goose   # group sender keys, store v1/v2, phash, group parsing
 goose run test/media_test.goose        # image dimensions, media encrypt/decrypt, protobuf, HTTP helpers
+goose run test/sticker_audio_test.goose # WebP/audio headers, sticker/audio encrypt, protobuf
+goose run test/quote_reaction_test.goose # sticker EXIF metadata, quoted reply and reaction protobuf
 ```
 
 The sender-key implementation has additionally been cross-checked
@@ -737,12 +927,20 @@ libsignal.
   or on later retries, capped below 5 retries); other stanzas are acked
   so the server does not redeliver them forever. Stanzas that arrive
   while waiting for an IQ result are acked and queued for the main loop.
-- **Image media.** `media_conn` auth/hosts over the `w:m` IQ, HKDF
-  media keys (`WhatsApp Image Keys`), AES-256-CBC plus a 10-byte
-  truncated HMAC, upload to `/mms/image/<base64url enc-hash>`, and
-  download by direct path with encrypted-hash, HMAC, and plaintext-hash
-  verification. Group image stanzas are `type="media"` with
-  `mediatype="image"` on the `skmsg` node.
+- **Media.** `media_conn` auth/hosts over the `w:m` IQ, HKDF media keys
+  (`WhatsApp Image Keys` for image/sticker, `WhatsApp Audio Keys` for
+  audio), AES-256-CBC plus a 10-byte truncated HMAC, upload to
+  `/mms/<image|audio>/<base64url enc-hash>`, and download by direct path
+  with encrypted-hash, HMAC, and plaintext-hash verification. Media
+  stanzas are `type="media"`; the enc node carries `mediatype` of
+  `image`, `sticker`, `audio`, or `ptt` (voice note). Sticker pack
+  metadata is a WebP `EXIF` chunk with the WhatsApp sticker JSON
+  (`sticker-pack-id/name/publisher`, `emojis`) under a TIFF header.
+- **Quotes and reactions.** Quoted replies use `ExtendedTextMessage`
+  with `ContextInfo` (stanza id, participant, quoted message, group
+  remote JID); reactions use `ReactionMessage` keyed by chat/from-me/
+  target id/participant, stanza `type="reaction"`, and
+  `decrypt-fail="hide"` on the enc nodes.
 - **Privacy tokens.** `trusted_contact` tokens are stored from
   notifications, attached to direct messages and USync queries, and
   issued back after a successful direct send.
@@ -755,11 +953,13 @@ libsignal.
 
 ## Limitations
 
-- Image media only (JPEG/PNG/GIF, DM and group send; incoming images parse
-  and download in DMs and groups). No video/audio/document/sticker
-  media, JPEG thumbnails, reactions, polls, edits/revokes, location,
-  contacts, or interactive messages. Other incoming non-text messages
-  decrypt but expose no payload yet.
+- Media covers images (JPEG/PNG/GIF), WebP stickers, and audio/voice
+  notes (Ogg/MP3/WAV/MP4/FLAC), DM and group send, with incoming parse
+  and download in DMs and groups. No video/document media, JPEG or PNG
+  thumbnails, polls, edits/revokes, location, contacts, or
+  interactive messages. Quoted replies and reactions cover text quotes
+  (quoted media is not reconstructed) and plain emoji reactions. Other
+  incoming non-text messages decrypt but expose no payload yet.
 - No QR pairing, group management, broadcast/status/newsletter sending,
   history or app-state sync, presence/chatstate beyond "available", or
   calls.

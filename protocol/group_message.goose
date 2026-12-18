@@ -190,7 +190,7 @@ fn group_participant_devices(transport: Transport&,
                              session: NoiseSession&,
                              pending: PendingNodes&, ids: RequestIds&,
                              device:  DeviceIdentity,
-                             store:   SignalStore&, info: GroupInfo&,
+                             store: SignalStore&, info: GroupInfo&,
                              wire: JID[>..]&, encryption: JID[>..]&)
     -> bool {
     var users, users_ok = usync_users(
@@ -257,7 +257,8 @@ fn group_encrypt_distribution(tree: BinaryNodeTree&,
                               participants_node: i64,
                               device:            DeviceIdentity,
                               store:             SignalStore&, wire: JID[:],
-                              encryption: JID[:], plaintext: u8[:])
+                              encryption:        JID[:], plaintext: u8[:],
+                              stanza_type: u8[:])
     -> i64, i64 {
     var added:       i64 = 0;
     var pkmsg_count: i64 = 0;
@@ -276,6 +277,10 @@ fn group_encrypt_distribution(tree: BinaryNodeTree&,
         binary_node_add_attribute(tree, enc_node, "v", "2");
         binary_node_add_attribute(
             tree, enc_node, "type", if is_prekey { "pkmsg" } else { "msg" });
+        if stanza_type == "reaction" {
+            binary_node_add_attribute(
+                tree, enc_node, "decrypt-fail", "hide");
+        }
         binary_node_set_content(tree, enc_node, content);
         added += 1;
         if is_prekey { pkmsg_count += 1; }
@@ -412,7 +417,7 @@ fn send_group_text_message_impl(transport: Transport&,
     let participants_node = binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
-        distribution);
+        distribution, "text");
     result.devices = added;
     result.pkmsg_count = pkmsg_count;
     if added == 0 {

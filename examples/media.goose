@@ -65,6 +65,73 @@ fn download_incoming(transport: goose_wa::Transport&,
           " path=", path);
 }
 
+fn download_incoming_sticker(transport: goose_wa::Transport&,
+                             session: goose_wa::NoiseSession&,
+                             pending: goose_wa::PendingNodes&,
+                             ids:     goose_wa::RequestIds&,
+                             incoming: goose_wa::IncomingText&) {
+    var connection = goose_wa::MediaConnection {};
+    if !goose_wa::query_media_connection(
+        transport, session, pending, ids, connection) {
+        print("sticker download media query failed: ", session.error);
+        return;
+    }
+    let plaintext, error, download_ok =
+        goose_wa::download_sticker_media(connection, incoming.sticker);
+    if !download_ok {
+        print("sticker download failed: ", error);
+        return;
+    }
+    var path: u8[>..] = [];
+    path.append("/tmp/goose-wa-incoming-");
+    path.append(incoming.id);
+    path.append(".webp");
+    if !write_file_atomic(path, plaintext) {
+        print("sticker download could not be saved");
+        return;
+    }
+    print("sticker downloaded bytes=", plaintext.len,
+          " width=", incoming.sticker.width,
+          " height=", incoming.sticker.height,
+          " animated=", incoming.sticker.is_animated,
+          " path=", path);
+}
+
+fn download_incoming_audio(transport: goose_wa::Transport&,
+                           session: goose_wa::NoiseSession&,
+                           pending: goose_wa::PendingNodes&,
+                           ids:     goose_wa::RequestIds&,
+                           incoming: goose_wa::IncomingText&) {
+    var connection = goose_wa::MediaConnection {};
+    if !goose_wa::query_media_connection(
+        transport, session, pending, ids, connection) {
+        print("audio download media query failed: ", session.error);
+        return;
+    }
+    let plaintext, error, download_ok =
+        goose_wa::download_audio_media(connection, incoming.audio);
+    if !download_ok {
+        print("audio download failed: ", error);
+        return;
+    }
+    var path: u8[>..] = [];
+    path.append("/tmp/goose-wa-incoming-");
+    path.append(incoming.id);
+    if incoming.audio.mimetype == "audio/mpeg" { path.append(".mp3"); }
+    else if incoming.audio.mimetype == "audio/mp4" { path.append(".m4a"); }
+    else if incoming.audio.mimetype == "audio/wav" { path.append(".wav"); }
+    else { path.append(".ogg"); }
+    if !write_file_atomic(path, plaintext) {
+        print("audio download could not be saved");
+        return;
+    }
+    print("audio downloaded bytes=", plaintext.len,
+          " seconds=", incoming.audio.seconds,
+          " ptt=", incoming.audio.ptt,
+          " mimetype=", incoming.audio.mimetype,
+          " path=", path);
+}
+
 fn handle_node(transport: goose_wa::Transport&,
                session: goose_wa::NoiseSession&,
                pending: goose_wa::PendingNodes&,
@@ -81,10 +148,22 @@ fn handle_node(transport: goose_wa::Transport&,
               " from_me=", incoming.is_from_me,
               " enc=", incoming.enc_type,
               " decrypted=", incoming.decrypted,
-              " has_image=", incoming.has_image);
+              " has_image=", incoming.has_image,
+              " has_sticker=", incoming.has_sticker,
+              " has_audio=", incoming.has_audio);
         if incoming.has_image {
             download_incoming(transport, session, pending, ids, incoming);
-        } else if incoming.decrypted && incoming.text.len > 0 {
+        }
+        if incoming.has_sticker {
+            download_incoming_sticker(
+                transport, session, pending, ids, incoming);
+        }
+        if incoming.has_audio {
+            download_incoming_audio(
+                transport, session, pending, ids, incoming);
+        }
+        if !incoming.has_image && !incoming.has_sticker &&
+           !incoming.has_audio && incoming.decrypted && incoming.text.len > 0 {
             print("message text: ", incoming.text);
         }
         return;
@@ -247,15 +326,106 @@ fn send_dm_image(transport: goose_wa::Transport&,
     return result.ack_error == 0;
 }
 
+fn print_typed_result(label: u8[:],
+                      result: goose_wa::SendMediaResult&) {
+    print(label, " sent id=", result.id,
+          " ack_error=", result.ack_error,
+          " ack_t=", result.ack_time,
+          " participants=", result.participants,
+          " devices=", result.devices,
+          " pkmsg=", result.pkmsg_count,
+          " media_type=", result.media_type,
+          " bytes=", result.uploaded.file_length,
+          " width=", result.uploaded.width,
+          " height=", result.uploaded.height,
+          " seconds=", result.uploaded.seconds,
+          " ptt=", result.uploaded.ptt,
+          " mimetype=", result.uploaded.mimetype);
+}
+
+fn send_typed_dm(transport: goose_wa::Transport&,
+                 session:   goose_wa::NoiseSession&,
+                 pending:   goose_wa::PendingNodes&, ids: goose_wa::RequestIds&,
+                 device:    goose_wa::DeviceIdentity,
+                 store:     goose_wa::SignalStore&, store_path: u8[:],
+                 recipient: u8[:], path: u8[:], kind: u8[:],
+                 seconds: i64) -> bool {
+    var plaintext: u8[>..] = [];
+    if !read_file(path, plaintext) {
+        print("media file could not be read: ", path);
+        return false;
+    }
+    var result = goose_wa::SendMediaResult { .. };
+    var send_ok = false;
+    if kind == "sticker" {
+        result, send_ok = goose_wa::send_sticker_message(
+            transport, session, pending, ids, device, store, store_path,
+            recipient, plaintext);
+    } else {
+        result, send_ok = goose_wa::send_audio_message(
+            transport, session, pending, ids, device, store, store_path,
+            recipient, plaintext, seconds, kind == "voice");
+    }
+    goose_wa::save_signal_store(store_path, store);
+    if !send_ok {
+        print("dm ", kind, " send failed: ", session.error);
+        return false;
+    }
+    var label: u8[>..] = [];
+    label.append("dm ");
+    label.append(kind);
+    print_typed_result(label, result);
+    return result.ack_error == 0;
+}
+
+fn send_typed_group(transport: goose_wa::Transport&,
+                    session: goose_wa::NoiseSession&,
+                    pending: goose_wa::PendingNodes&,
+                    ids:     goose_wa::RequestIds&,
+                    device:  goose_wa::DeviceIdentity,
+                    store:   goose_wa::SignalStore&, store_path: u8[:],
+                    group:   goose_wa::JID, path: u8[:], kind: u8[:],
+                    seconds: i64) -> bool {
+    var plaintext: u8[>..] = [];
+    if !read_file(path, plaintext) {
+        print("media file could not be read: ", path);
+        return false;
+    }
+    var result = goose_wa::SendMediaResult { .. };
+    var send_ok = false;
+    if kind == "sticker" {
+        result, send_ok = goose_wa::send_group_sticker_message(
+            transport, session, pending, ids, device, store, store_path,
+            group, plaintext);
+    } else {
+        result, send_ok = goose_wa::send_group_audio_message(
+            transport, session, pending, ids, device, store, store_path,
+            group, plaintext, seconds, kind == "voice");
+    }
+    goose_wa::save_signal_store(store_path, store);
+    if !send_ok {
+        print("group ", kind, " send failed: ", session.error);
+        return false;
+    }
+    var label: u8[>..] = [];
+    label.append("group ");
+    label.append(kind);
+    print_typed_result(label, result);
+    return result.ack_error == 0;
+}
+
 fn main() {
     var identity_path: u8[>..] = [];
     identity_path.append("goose-wa-device.bin");
     var wait_seconds: i64 = 60;
     var only_me = false;
-    var dm_to: u8[>..] = [];
+    var dm_to:      u8[>..] = [];
     var send_to:    u8[>..] = [];
     var image_path: u8[>..] = [];
     var caption:    u8[>..] = [];
+    var media_kind: u8[>..] = [];
+    media_kind.append("image");
+    var audio_seconds: i64 = 0;
     caption.append("goose-wa media test");
     var positional: i64 = 0;
     var i:          i64 = 1;
@@ -289,6 +459,58 @@ fn main() {
             i += 2;
             if i < arg_count() {
                 arg(i, caption);
+                i += 1;
+            }
+            continue;
+        }
+        if (argument == "--only-me-sticker" ||
+            argument == "--only-me-audio" ||
+            argument == "--only-me-voice") && i < arg_count() {
+            only_me = true;
+            if argument == "--only-me-sticker" { media_kind = []; media_kind.append("sticker"); }
+            else if argument == "--only-me-voice" { media_kind = []; media_kind.append("voice"); }
+            else { media_kind = []; media_kind.append("audio"); }
+            arg(i, image_path);
+            i += 1;
+            if i < arg_count() {
+                var seconds_text: u8[>..] = [];
+                arg(i, seconds_text);
+                let parsed_seconds, seconds_ok = parse_int(seconds_text);
+                if seconds_ok { audio_seconds = parsed_seconds; }
+                i += 1;
+            }
+            continue;
+        }
+        if (argument == "--dm-sticker" || argument == "--dm-audio" ||
+            argument == "--dm-voice") && i + 1 < arg_count() {
+            if argument == "--dm-sticker" { media_kind = []; media_kind.append("sticker"); }
+            else if argument == "--dm-voice" { media_kind = []; media_kind.append("voice"); }
+            else { media_kind = []; media_kind.append("audio"); }
+            arg(i, dm_to);
+            arg(i + 1, image_path);
+            i += 2;
+            if i < arg_count() {
+                var seconds_text: u8[>..] = [];
+                arg(i, seconds_text);
+                let parsed_seconds, seconds_ok = parse_int(seconds_text);
+                if seconds_ok { audio_seconds = parsed_seconds; }
+                i += 1;
+            }
+            continue;
+        }
+        if (argument == "--send-sticker" || argument == "--send-audio" ||
+            argument == "--send-voice") && i + 1 < arg_count() {
+            if argument == "--send-sticker" { media_kind = []; media_kind.append("sticker"); }
+            else if argument == "--send-voice" { media_kind = []; media_kind.append("voice"); }
+            else { media_kind = []; media_kind.append("audio"); }
+            arg(i, send_to);
+            arg(i + 1, image_path);
+            i += 2;
+            if i < arg_count() {
+                var seconds_text: u8[>..] = [];
+                arg(i, seconds_text);
+                let parsed_seconds, seconds_ok = parse_int(seconds_text);
+                if seconds_ok { audio_seconds = parsed_seconds; }
                 i += 1;
             }
             continue;
@@ -395,23 +617,44 @@ fn main() {
                 sent = false;
             } else {
                 print("Only Me group found");
-                sent = send_image(
-                    transport, session, pending, ids, device, store,
-                    store_path, group, image_path, caption);
+                if media_kind == "image" {
+                    sent = send_image(
+                        transport, session, pending, ids, device, store,
+                        store_path, group, image_path, caption);
+                } else {
+                    sent = send_typed_group(
+                        transport, session, pending, ids, device, store,
+                        store_path, group, image_path, media_kind,
+                        audio_seconds);
+                }
             }
         } else if dm_to.len > 0 {
-            sent = send_dm_image(
-                transport, session, pending, ids, device, store,
-                store_path, dm_to, image_path, caption);
+            if media_kind == "image" {
+                sent = send_dm_image(
+                    transport, session, pending, ids, device, store,
+                    store_path, dm_to, image_path, caption);
+            } else {
+                sent = send_typed_dm(
+                    transport, session, pending, ids, device, store,
+                    store_path, dm_to, image_path, media_kind,
+                    audio_seconds);
+            }
         } else if send_to.len > 0 {
             let group, group_ok = goose_wa::parse_jid(send_to);
             if !group_ok || group.server != "g.us" {
                 print("not a group jid");
                 sent = false;
             } else {
-                sent = send_image(
-                    transport, session, pending, ids, device, store,
-                    store_path, group, image_path, caption);
+                if media_kind == "image" {
+                    sent = send_image(
+                        transport, session, pending, ids, device, store,
+                        store_path, group, image_path, caption);
+                } else {
+                    sent = send_typed_group(
+                        transport, session, pending, ids, device, store,
+                        store_path, group, image_path, media_kind,
+                        audio_seconds);
+                }
             }
         }
         if wait_seconds > 0 {
