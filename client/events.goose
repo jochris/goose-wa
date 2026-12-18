@@ -11,6 +11,7 @@ enum EventKind {
     Message,
     Receipt,
     Presence,
+    Notification,
 }
 
 struct ConnectedEvent {}

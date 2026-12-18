@@ -66,6 +66,7 @@ upload/download (image, sticker, audio, document, and video).
 | Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
 | Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
 | High-level `WaClient` facade: connect, pairing, send, media, group, presence/typing, event receive | Implemented, unit-tested and live-verified (connect, presence, joined groups) |
+| Typed data model: chat, media, group participant/role, presence, receipt, and event kinds with name/parse helpers | Implemented, unit-tested |
 | Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -124,7 +125,7 @@ to it as `goose-wa-device.bin.signal.bin`.
 3. **Groups: list, send, listen.** Lists joined groups (`--list`),
    sends one test text message to a group (`--send <group-jid>`), or
    just listens, decrypting direct and group messages.
-   Example: `goose run examples/group.goose -- goose-wa-device.bin 180 --list` (implementation: `get_joined_groups` at `protocol/group/group_message.goose` line 103, `send_group_text_message` at line 291)
+   Example: `goose run examples/group.goose -- goose-wa-device.bin 180 --list` (implementation: `get_joined_groups` at `protocol/group/group_message.goose` line 109, `send_group_text_message` at line 297)
 4. **Media: image, sticker, audio, document, video.** Sends a
    JPEG/PNG/GIF image, a WebP sticker, an audio/voice note, a document,
    or a video to a DM or group, then listens and downloads incoming
@@ -140,7 +141,7 @@ to it as `goose-wa-device.bin.signal.bin`.
 6. **High-level client facade.** Connects with a paired identity,
    announces presence, lists joined groups, and reads one event, all
    through `WaClient` without touching transport/session/store.
-   Example: `goose run examples/client.goose -- goose-wa-device.bin` (implementation: `new_wa_client` at `client/client.goose` line 68, `wa_client_connect` at `client/connect.goose` line 62, `wa_client_next_event` at `client/receive.goose` line 87)
+   Example: `goose run examples/client.goose -- goose-wa-device.bin` (implementation: `new_wa_client` at `client/client.goose` line 68, `wa_client_connect` at `client/connect.goose` line 62, `wa_client_next_event` at `client/receive.goose` line 168)
 7. **Interactive buttons and list.** Sends a native-flow card with a
    quick-reply button and a single select list, then listens and
    prints clicks.
@@ -338,7 +339,7 @@ with a `count` attribute and decrypts through the same path.
 `addressing_mode`, `participant_count`); `get_group_info` fills a
 `GroupInfo` (`jid`, `subject`, `addressing_mode`, `participants`,
 `alternates`). Implementation: `get_joined_groups` at
-`protocol/group/group_message.goose` line 103. `participants` are the member
+`protocol/group/group_message.goose` line 109. `participants` are the member
 JIDs as the server lists
 them (phone number or LID, per the group's addressing mode);
 `alternates[i]` is the other
@@ -347,7 +348,7 @@ identity of `participants[i]` when the server provides it.
 ### Sending
 
 Implementation: `send_group_text_message` at
-`protocol/group/group_message.goose` line 291 sends one group text message
+`protocol/group/group_message.goose` line 297 sends one group text message
 and waits for the ack; `send_group_text_message_fresh` is
 the same send after recreating every participant Signal session from a
 fresh prekey bundle and rotating our
@@ -615,10 +616,10 @@ functions taking `client: WaClient&` first, callable as
 | `wa_client_send_image/group_image/sticker/group_sticker/sticker_metadata/audio/group_audio/document/group_document/video/group_video` | Media DM/group from plaintext bytes |
 | `wa_client_joined_groups(client, groups)`, `wa_client_group_info(client, group, info)` | Group list/info; info also feeds the LID/PN cache |
 | `wa_client_resolve_lid(client, jid)`, `wa_client_resolve_pn(client, jid)` | LID/PN conversion from the automatic cache |
-| `wa_client_send_presence(client, name)`, `wa_client_send_typing(client, chat, composing)`, `wa_client_mark_read(client, chat, id, participant)` | Presence, typing, read receipt |
+| `wa_client_send_presence(client, name)`, `wa_client_send_typing(client, chat, composing)`, `wa_client_send_chat_state(client, chat, PresenceKind)`, `wa_client_mark_read(client, chat, id, participant)` | Presence, typing/recording chat state, read receipt |
 | `wa_client_next_event(client, timeout_ms) -> ClientEvent, bool` | Next message/receipt/presence event; pings and acks handled inside |
 | `wa_client_wait_message(client, timeout_ms) -> IncomingText, bool` | Skip non-message events until a message arrives |
-| `ClientEvent { kind, receipt_id, receipt_type, from, tag, message }` | Event envelope; `message` is the decrypted `IncomingText` |
+| `ClientEvent { kind, receipt_id, receipt_type, receipt, presence, from, tag, message }`, `client_event_summary(event)` | Event envelope; `receipt`/`presence` are typed `ReceiptInfo`/`PresenceInfo`, `message` is the decrypted `IncomingText` |
 | `Client`, `new_client(options)`, `ConnectionState`, `EventKind` | Earlier skeleton types, kept for compatibility |
 
 ### JIDs and message types (`types/`)
@@ -633,7 +634,13 @@ functions taking `client: WaClient&` first, callable as
 | `signal_address_user(jid)` | Signal address username (`user` or `user_agent`) |
 | `is_empty(jid)`, `is_broadcast_list(jid)` | Predicates |
 | `SERVER_USER`, `SERVER_HIDDEN`, `SERVER_GROUP`, `SERVER_BROADCAST`, `SERVER_NEWSLETTER`, `SERVER_HOSTED`, `SERVER_HOSTED_LID`, … | Server constants |
-| `MessageKind`, `TextMessage`, `MessageInfo`, `text_message(text)`, `text_message_info(...)` | Message data types |
+| `MessageKind`, `TextMessage`, `MessageInfo`, `text_message(text)`, `text_message_info(...)`, `message_kind_name(kind)`, `incoming_message_kind(message)` | Message data types (`types/message.goose`) |
+| `ChatKind`, `ChatInfo`, `chat_kind(jid)`, `chat_kind_name(kind)`, `is_direct_chat(jid)`, `is_group_chat(jid)`, `chat_info(jid, name)` | Chat classification: direct, group, broadcast, newsletter, status (`types/chat.goose`) |
+| `MediaKind`, `MediaDescriptor`, `media_kind_name(kind)`, `media_kind_from_mimetype(mimetype)`, `incoming_media_kind(message)`, `incoming_media_descriptor(message)` | Unified media kind/descriptor across image, sticker, audio, voice, document, video (`types/media.goose`) |
+| `GroupRole`, `GroupParticipant`, `GroupSummary`, `group_role_name/from_name`, `group_summary(group)`, `group_info_summary(info)`, `group_participant(info, index)` | Group participant with alternate JID and member/admin/superadmin role; roles are parsed from group metadata (`types/group.goose`) |
+| `PresenceKind`, `PresenceInfo`, `presence_kind_name/from_name`, `presence_is_typing(kind)`, `presence_info(from, chat, kind)` | Available/unavailable/composing/paused/recording presence (`types/presence.goose`) |
+| `ReceiptKind`, `ReceiptInfo`, `receipt_kind_name/from_name`, `receipt_is_read(kind)` | Delivery/read/read-self/played/sender/retry/inactive receipts (`types/receipt.goose`) |
+| `EventSummary`, `event_kind_name(kind)`, `event_kind_from_tag(tag)`, `event_is_message(kind)` | Event kind helpers; `EventKind` also covers `Notification` (`types/event.goose`) |
 
 ### Identity and stores (`store/`)
 
@@ -900,7 +907,13 @@ goose-wa/
 │   └── backup.goose        Checksummed identity+store backup and restore
 ├── types/
 │   ├── jid.goose           JIDs and server constants
-│   └── message.goose       Message data types
+│   ├── message.goose       Message kinds and message data types
+│   ├── chat.goose          Chat kinds and chat info
+│   ├── media.goose         Media kinds and unified media descriptor
+│   ├── group.goose         Group roles, participants, and summaries
+│   ├── presence.goose      Presence and chat-state kinds
+│   ├── receipt.goose       Receipt kinds and receipt info
+│   └── event.goose         Event kind helpers and event summary
 ├── examples/
 │   ├── basic.goose         Minimal package usage
 │   ├── client.goose        WaClient facade: connect, presence, joined groups, one event
@@ -955,7 +968,8 @@ interactive protobuf, click parse, and the biz node
 and store persistence (`lid_pn_test`), and QR payload/ref rotation,
 pairing node handling, logout node, store session/prekey/sender-key/
 LID management, and backup round trip with tamper rejection
-(`pairing_store_test`), all under `test/`.
+(`pairing_store_test`), and chat/media/group/presence/receipt/event
+type kinds and helpers (`types_test`), all under `test/`.
 Example: `goose run test/codec_test.goose` (codec implementation:
 `codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155)
 

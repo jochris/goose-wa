@@ -31,3 +31,21 @@ fn wa_client_mark_read(client: WaClient&, chat: JID, message_id: u8[:],
     }
     return send_node(wa_client_transport, wa_client_session, tree);
 }
+
+fn wa_client_send_chat_state(client: WaClient&, chat: JID,
+                             kind: PresenceKind) -> bool {
+    if kind == PresenceKind.Composing {
+        return wa_client_send_typing(client, chat, true);
+    }
+    if kind == PresenceKind.Paused {
+        return wa_client_send_typing(client, chat, false);
+    }
+    if kind != PresenceKind.Recording { return false; }
+    if !wa_client_require_connected(client) { return false; }
+    var tree = BinaryNodeTree {};
+    let root = binary_node_add(tree, -1, "chatstate");
+    binary_node_add_jid_attribute(tree, root, "to", chat);
+    let composing = binary_node_add(tree, root, "composing");
+    binary_node_add_attribute(tree, composing, "media", "audio");
+    return send_node(wa_client_transport, wa_client_session, tree);
+}

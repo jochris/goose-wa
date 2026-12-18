@@ -4,13 +4,13 @@ import std;
 
 namespace goose_wa;
 
-
 root struct GroupInfo {
-    jid:             JID,
-    subject:         u8[..128] = "",
-    addressing_mode: u8[..16]  = "",
-    participants: JID[>..] = [],
-    alternates:   JID[>..] = [],
+    jid:               JID,
+    subject:           u8[..128] = "",
+    addressing_mode:   u8[..16]  = "",
+    participants:      JID[>..]  = [],
+    alternates:        JID[>..]  = [],
+    participant_roles: u8[>..]   = [],
 }
 
 struct SendGroupResult {
@@ -52,6 +52,11 @@ fn parse_group_participant(tree: BinaryNodeTree&, node: i64,
     }
     info.participants.push(to_non_ad(participant));
     info.alternates.push(alternate);
+    let role, role_ok = node_attribute(tree, node, "type");
+    info.participant_roles.push(
+        if role_ok && role == "superadmin" { 2 }
+        else if role_ok && role == "admin" { 1 }
+        else { 0 });
 }
 
 fn parse_group_node(tree: BinaryNodeTree&, node: i64, info: GroupInfo&)
@@ -66,6 +71,7 @@ fn parse_group_node(tree: BinaryNodeTree&, node: i64, info: GroupInfo&)
     if mode_ok && mode.len <= 16 { info.addressing_mode = mode; }
     info.participants = [];
     info.alternates = [];
+    info.participant_roles = [];
     for child in node_children(tree, node) {
         if node_tag(tree, child) == "participant" {
             parse_group_participant(tree, child, info);
@@ -190,7 +196,7 @@ fn group_participant_devices(transport: Transport&,
                              session: NoiseSession&,
                              pending: PendingNodes&, ids: RequestIds&,
                              device:  DeviceIdentity,
-                             store: SignalStore&, info: GroupInfo&,
+                             store:   SignalStore&, info: GroupInfo&,
                              wire: JID[>..]&, encryption: JID[>..]&)
     -> bool {
     var users, users_ok = usync_users(
@@ -302,7 +308,7 @@ fn send_group_text_message_fresh(transport: Transport&,
                                  session: NoiseSession&,
                                  pending: PendingNodes&, ids: RequestIds&,
                                  device:  DeviceIdentity,
-                                 store: SignalStore&, store_path: u8[:],
+                                 store:   SignalStore&, store_path: u8[:],
                                  group: JID, text: u8[:])
     -> SendGroupResult, bool {
     return send_group_text_message_impl(
@@ -314,12 +320,12 @@ fn send_group_text_message_impl(transport: Transport&,
                                 session: NoiseSession&,
                                 pending: PendingNodes&, ids: RequestIds&,
                                 device:  DeviceIdentity,
-                                store: SignalStore&, store_path: u8[:],
+                                store:   SignalStore&, store_path: u8[:],
                                 group: JID, text: u8[:], fresh: bool)
     -> SendGroupResult, bool {
     var result = SendGroupResult {
-        id:      "", ack_error: 0, ack_time: 0, participant_count: 0,
-        devices: 0, pkmsg_count: 0, addressing_mode: "",
+        id:           "", ack_error: 0, ack_time: 0, participant_count: 0,
+        devices:      0, pkmsg_count: 0, addressing_mode: "",
         wire_devices: "", phash: "", sender_iteration: -1,
     };
     if device.jid_user.len == 0 || group.server != SERVER_GROUP ||

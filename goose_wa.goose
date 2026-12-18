@@ -60,8 +60,14 @@ import .store.prekey;
 import .store.sender_key;
 import .store.session;
 import .store.signal_store;
+import .types.chat;
+import .types.event;
+import .types.group;
 import .types.jid;
+import .types.media;
 import .types.message;
+import .types.presence;
+import .types.receipt;
 
 namespace goose_wa;
 
