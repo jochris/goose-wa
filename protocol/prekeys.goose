@@ -35,7 +35,7 @@ fn get_server_prekey_count(transport: Transport&, session: NoiseSession&,
     binary_node_add(request, root, "count");
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return 0, false;
     }
     if iq_is_error(response) { return 0, false; }
@@ -87,7 +87,7 @@ fn upload_prekeys(transport: Transport&, session: NoiseSession&,
                     device.signed_prekey.pub, device.signed_prekey_sig);
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return false;
     }
     if iq_is_error(response) { return false; }
@@ -204,7 +204,7 @@ fn fetch_prekey_bundles(transport: Transport&, session: NoiseSession&,
     }
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return results, false;
     }
     if iq_is_error(response) { return results, false; }

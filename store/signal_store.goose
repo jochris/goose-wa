@@ -2,8 +2,10 @@ import os;
 
 namespace goose_wa;
 
-// Persistent Signal store: sessions, one-time prekeys, and privacy
-// tokens in a flat binary file next to the device identity. Layout:
+// Persistent Signal store: sessions, one-time prekeys, privacy
+// tokens, and group sender keys in a flat binary file next to the
+// device identity. Version 1 files (no sender-key section) still
+// load; saving always writes version 2. Layout:
 //   magic "GWSG" | version u8 | next_prekey_id u32be
 //   prekey_count u16be | { id u32be, uploaded u8, priv 32 }*
 //   token_count u16be | { user_len u8, user, server_len u8, server,
@@ -16,6 +18,11 @@ namespace goose_wa;
 //     remote_identity 32, remote_registration u32be, flags u8,
 //     unack_prekey u32be, unack_signed_prekey u32be, unack_base 32,
 //     sender_base 32 }*
+//   sender_key_count u16be | { group_len u8, group,
+//     address_len u8, address, device u16be, state_count u8,
+//     { key_id u32be, iteration u32be, chain 32, signing_priv 32,
+//       signing_pub 32, flags u8, skipped_count u8,
+//       { iteration u32be, seed 32 }* }* }*        (version 2 only)
 // Public keys are derived from private keys on load.
 
 fn store_push_u16(out: u8[>..]&, value: i64) {
@@ -39,7 +46,7 @@ fn store_push_i64(out: u8[>..]&, value: i64) {
 fn signal_store_bytes(store: SignalStore&) -> u8[>..] {
     var out: u8[>..] = [];
     out.append("GWSG");
-    out.push(1);
+    out.push(2);
     store_push_u32(out, store.next_prekey_id);
     store_push_u16(out, store.prekeys.len);
     for prekey in store.prekeys {
@@ -90,6 +97,29 @@ fn signal_store_bytes(store: SignalStore&) -> u8[>..] {
         store_push_u32(out, session.unack_signed_prekey_id);
         out.append(session.unack_base_pub);
         out.append(session.sender_base_pub);
+    }
+    store_push_u16(out, store.sender_keys.len);
+    for record in store.sender_keys {
+        out.push(record.group.len as! u8);
+        out.append(record.group);
+        out.push(record.sender_address.len as! u8);
+        out.append(record.sender_address);
+        store_push_u16(out, record.sender_device);
+        out.push(record.state_count as! u8);
+        for i in record.state_count {
+            let state = record.states[i];
+            store_push_u32(out, state.key_id);
+            store_push_u32(out, state.iteration);
+            out.append(state.chain_key);
+            out.append(state.signing_priv);
+            out.append(state.signing_pub);
+            out.push(if state.has_signing_priv { 1 } else { 0 });
+            out.push(state.skipped_count as! u8);
+            for j in state.skipped_count {
+                store_push_u32(out, state.skipped[j].iteration);
+                out.append(state.skipped[j].seed);
+            }
+        }
     }
     return out;
 }
@@ -153,7 +183,10 @@ fn signal_store_from_bytes(data: u8[:], store: SignalStore&) -> bool {
     reader.data.append(data);
     let magic = store_read_bytes(reader, 4);
     let version = store_read_u8(reader);
-    if !reader.ok || magic != "GWSG" || version != 1 { return false; }
+    if !reader.ok || magic != "GWSG" ||
+       (version != 1 && version != 2) {
+        return false;
+    }
     store.next_prekey_id = store_read_u32(reader);
     if store.next_prekey_id == 0 { store.next_prekey_id = 1; }
     let prekey_count = store_read_u16(reader);
@@ -179,7 +212,7 @@ fn signal_store_from_bytes(data: u8[:], store: SignalStore&) -> bool {
             return false;
         }
         store.privacy_tokens.push(PrivacyToken {
-            user: user, server: server, token: token,
+            user:      user, server: server, token: token,
             timestamp: timestamp,
         });
     }
@@ -231,6 +264,45 @@ fn signal_store_from_bytes(data: u8[:], store: SignalStore&) -> bool {
         if !ratchet_ok { return false; }
         session.sender_ratchet = ratchet;
         store.sessions.push(session);
+    }
+    if version == 2 {
+        let record_count = store_read_u16(reader);
+        for i in record_count {
+            let group = store_read_bytes(reader, store_read_u8(reader));
+            let address = store_read_bytes(reader, store_read_u8(reader));
+            let device = store_read_u16(reader);
+            let state_count = store_read_u8(reader);
+            if !reader.ok || group.len > 80 || address.len > 80 ||
+               state_count > 5 {
+                return false;
+            }
+            var record = SenderKeyRecord {
+                group:          group,
+                sender_address: address,
+                sender_device:  device as u16,
+                states:         [empty_sender_key_state(); 5],
+                state_count:    state_count,
+            };
+            for state_index in state_count {
+                var state = empty_sender_key_state();
+                state.key_id = store_read_u32(reader);
+                state.iteration = store_read_u32(reader);
+                state.chain_key = store_read_key32(reader);
+                state.signing_priv = store_read_key32(reader);
+                state.signing_pub = store_read_key32(reader);
+                state.has_signing_priv = store_read_u8(reader) != 0;
+                let skipped_count = store_read_u8(reader);
+                if !reader.ok || skipped_count > 64 { return false; }
+                for skipped_index in skipped_count {
+                    let iteration = store_read_u32(reader);
+                    let seed = store_read_bytes(reader, 32);
+                    if !reader.ok { return false; }
+                    sender_key_store_skipped(state, iteration, seed);
+                }
+                record.states[state_index] = state;
+            }
+            store.sender_keys.push(record);
+        }
     }
     return reader.ok && reader.cursor == reader.data.len;
 }

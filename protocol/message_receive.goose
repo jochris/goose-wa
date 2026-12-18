@@ -2,21 +2,24 @@ import std;
 
 namespace goose_wa;
 
-// Receiving one-to-one messages: decrypt pkmsg/msg enc nodes, send the
-// delivery receipt, ack other stanzas, and store privacy tokens from
-// notifications. Group sender-key messages are acknowledged but not
-// decrypted yet.
+// Receiving messages: decrypt pkmsg/msg enc nodes (one-to-one and
+// sender-key distribution), decrypt group skmsg enc nodes with the
+// sender key, send the delivery receipt, ack other stanzas, and
+// store privacy tokens from notifications. A group stanza carries
+// the distribution message first and the skmsg after it, so every
+// enc child is processed in order.
 
 struct IncomingText {
-    id:           u8[..128],
-    chat:         JID,
-    sender:       JID,
-    timestamp:    i64,
-    push_name:    u8[..128],
-    enc_type:     u8[..16],
-    is_from_me:   bool,
-    decrypted:    bool,
-    text:         u8[>..],
+    id:         u8[..128],
+    chat:       JID,
+    sender:     JID,
+    timestamp:  i64,
+    push_name:  u8[..128],
+    enc_type:   u8[..16],
+    is_from_me: bool,
+    is_group:   bool,
+    decrypted:  bool,
+    text:       u8[>..],
 }
 
 fn copy_jid_attribute(out: BinaryNodeTree&, out_node: i64, key: u8[:],
@@ -80,6 +83,94 @@ fn send_delivery_receipt(transport: Transport&, session: NoiseSession&,
     return send_node(transport, session, receipt);
 }
 
+// One prekey node (<key> or <skey>) for a retry receipt key bundle.
+fn add_retry_prekey_node(tree: BinaryNodeTree&, parent: i64, tag: u8[:],
+                         id: u32, pub: u8[:], signature: u8[:]) {
+    let key_node = binary_node_add(tree, parent, tag);
+    let id_node = binary_node_add(tree, key_node, "id");
+    binary_node_set_content(tree, id_node, prekey_id_bytes(id));
+    let value_node = binary_node_add(tree, key_node, "value");
+    binary_node_set_content(tree, value_node, pub);
+    if signature.len == 64 {
+        let signature_node = binary_node_add(tree, key_node, "signature");
+        binary_node_set_content(tree, signature_node, signature);
+    }
+}
+
+// Retry receipt for a message that could not be decrypted, the way
+// whatsmeow's sendRetryReceipt does it: the sender resends the
+// message, including a fresh sender-key distribution for group
+// messages and a new Signal session when we include our key bundle.
+// include_keys forces the bundle (used when a group message arrives
+// without a sender key we know).
+fn send_retry_receipt(transport: Transport&, session: NoiseSession&,
+                      device:     DeviceIdentity, store: SignalStore&,
+                      store_path: u8[:], tree: BinaryNodeTree&,
+                      retry_count: i64, include_keys: bool) -> bool {
+    let id, id_ok = node_attribute(tree, 0, "id");
+    if !id_ok || retry_count >= 5 { return false; }
+    var receipt = BinaryNodeTree {};
+    let root = binary_node_add(receipt, -1, "receipt");
+    binary_node_add_attribute(receipt, root, "id", id);
+    let from, from_ok = jid_from_node(tree, 0, "from");
+    if from_ok {
+        binary_node_add_jid_attribute(receipt, root, "to", from);
+    }
+    copy_jid_attribute(receipt, root, "recipient", tree, 0);
+    copy_jid_attribute(receipt, root, "participant", tree, 0);
+    binary_node_add_attribute(receipt, root, "type", "retry");
+    let retry_node = binary_node_add(receipt, root, "retry");
+    var count_text: u8[>..] = [];
+    format(count_text, retry_count);
+    binary_node_add_attribute(receipt, retry_node, "count", count_text);
+    binary_node_add_attribute(receipt, retry_node, "id", id);
+    let time_value, time_ok = node_attribute(tree, 0, "t");
+    if time_ok {
+        binary_node_add_attribute(receipt, retry_node, "t", time_value);
+    }
+    binary_node_add_attribute(receipt, retry_node, "v", "1");
+    let registration_node = binary_node_add(receipt, root, "registration");
+    var registration: u8[4] = [
+        (device.registration_id >> 24) as! u8,
+        (device.registration_id >> 16) as! u8,
+        (device.registration_id >> 8) as! u8,
+        device.registration_id as! u8,
+    ];
+    binary_node_set_content(receipt, registration_node, registration);
+    if retry_count > 1 || include_keys {
+        let _, generated_ok = signal_generate_prekeys(store, 1);
+        var prekey_index: i64 = -1;
+        for i in store.prekeys.len {
+            if !store.prekeys[i].uploaded { prekey_index = i; break; }
+        }
+        if generated_ok && prekey_index >= 0 {
+            let keys_node = binary_node_add(receipt, root, "keys");
+            let type_node = binary_node_add(receipt, keys_node, "type");
+            var type_byte: u8[1] = [5];
+            binary_node_set_content(receipt, type_node, type_byte);
+            let identity_node =
+                binary_node_add(receipt, keys_node, "identity");
+            binary_node_set_content(
+                receipt, identity_node, device.identity.pub);
+            add_retry_prekey_node(
+                receipt, keys_node, "key",
+                store.prekeys[prekey_index].id,
+                store.prekeys[prekey_index].key_pair.pub, "");
+            add_retry_prekey_node(
+                receipt, keys_node, "skey", device.signed_prekey_id,
+                device.signed_prekey.pub, device.signed_prekey_sig);
+            if device.account_identity.len > 0 {
+                let identity_blob_node =
+                    binary_node_add(receipt, keys_node, "device-identity");
+                binary_node_set_content(
+                    receipt, identity_blob_node, device.account_identity);
+            }
+            if store_path.len > 0 { save_signal_store(store_path, store); }
+        }
+    }
+    return send_node(transport, session, receipt);
+}
+
 fn send_presence_available(transport: Transport&, session: NoiseSession&,
                            name: u8[:]) -> bool {
     var tree = BinaryNodeTree {};
@@ -132,7 +223,7 @@ fn decrypt_enc_node(store: SignalStore&, device: DeviceIdentity,
         }
         var inner = ParsedSignalMessage {
             ratchet_pub: [0; 32], counter: 0, previous_counter: 0,
-            ciphertext: [], mac: [0; 8], without_mac: [],
+            ciphertext:  [], mac: [0; 8], without_mac: [],
         };
         let inner_ok = signal_parse_message(parsed.message, inner);
         if !inner_ok {
@@ -155,7 +246,7 @@ fn decrypt_enc_node(store: SignalStore&, device: DeviceIdentity,
         if !previous.established { return out, false; }
         var parsed = ParsedSignalMessage {
             ratchet_pub: [0; 32], counter: 0, previous_counter: 0,
-            ciphertext: [], mac: [0; 8], without_mac: [],
+            ciphertext:  [], mac: [0; 8], without_mac: [],
         };
         let parsed_ok = signal_parse_message(content, parsed);
         if !parsed_ok { return out, false; }
@@ -171,9 +262,9 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
                            store_path: u8[:], tree: BinaryNodeTree&)
     -> IncomingText, bool {
     var incoming = IncomingText {
-        id: "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
+        id:        "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
         push_name: "", text: [], enc_type: "", is_from_me: false,
-        decrypted: false,
+        is_group:  false, decrypted: false,
     };
     if node_tag(tree, 0) != "message" { return incoming, false; }
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -197,6 +288,8 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
             jid_from_node(tree, 0, "participant");
         if participant_ok { sender = participant; }
         chat = from;
+        incoming.is_group = from.server == SERVER_GROUP;
+        incoming.is_from_me = is_own_jid(device, sender);
     } else if is_own_jid(device, from) {
         incoming.is_from_me = true;
         let recipient, recipient_ok = jid_from_node(tree, 0, "recipient");
@@ -217,30 +310,81 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
         }
     }
     var recognized = false;
+    var any_decrypted = false;
+    var decryptable = false;
+    var missing_sender_key = false;
+    var retry_count: i64 = 1;
     for child in node_children(tree, 0) {
         if node_tag(tree, child) != "enc" { continue; }
+        recognized = true;
         let enc_type, type_ok = node_attribute(tree, child, "type");
         if !type_ok { continue; }
-        if enc_type != "pkmsg" && enc_type != "msg" { continue; }
-        recognized = true;
-        if enc_type.len <= 16 { incoming.enc_type = enc_type; }
+        if enc_type.len <= 16 && incoming.enc_type.len == 0 {
+            incoming.enc_type = enc_type;
+        }
+        let count_value, count_ok = node_attribute(tree, child, "count");
+        if count_ok {
+            let parsed_count, parsed_ok = parse_int(count_value);
+            if parsed_ok && parsed_count >= retry_count {
+                retry_count = parsed_count + 1;
+            }
+        }
         let content, content_ok = node_content(tree, child);
         if !content_ok { continue; }
-        let padded, decrypt_ok = decrypt_enc_node(
-            store, device, encryption_sender, enc_type, content);
+        var padded: u8[>..] = [];
+        var decrypt_ok = false;
+        if enc_type == "pkmsg" || enc_type == "msg" {
+            decryptable = true;
+            padded, decrypt_ok = decrypt_enc_node(
+                store, device, encryption_sender, enc_type, content);
+        } else if enc_type == "skmsg" && incoming.is_group {
+            decryptable = true;
+            if sender_key_record_index(
+                store, jid_string(chat), encryption_sender) < 0 {
+                missing_sender_key = true;
+            }
+            padded, decrypt_ok = sender_key_decrypt(
+                store, jid_string(chat), encryption_sender, content);
+        } else {
+            continue;
+        }
         if !decrypt_ok { continue; }
         let plaintext, unpad_ok = wa_unpad_message(padded);
         if !unpad_ok { continue; }
+        any_decrypted = true;
+        if enc_type.len <= 16 { incoming.enc_type = enc_type; }
+        // A sender-key distribution message rides inside the direct
+        // enc node of a group stanza; store it before the skmsg
+        // child that follows is decrypted.
+        if incoming.is_group {
+            let axolotl, _, distribution_ok =
+                wa_parse_sender_key_distribution(plaintext);
+            if distribution_ok {
+                sender_key_process_distribution(
+                    store, jid_string(chat), encryption_sender, axolotl);
+            }
+        }
         let text, text_ok = wa_parse_text_message(plaintext);
-        incoming.text = copy(text);
-        incoming.decrypted = true;
+        if text_ok {
+            incoming.text = copy(text);
+            incoming.decrypted = true;
+        }
         if store_path.len > 0 { save_signal_store(store_path, store); }
+    }
+    if any_decrypted {
+        if !incoming.decrypted { incoming.decrypted = true; }
         send_delivery_receipt(
             transport, session, tree, incoming.is_from_me);
         return incoming, true;
     }
-    // Nothing decryptable (group sender-key, unavailable, ...): ack so
-    // the server does not redeliver forever.
+    // Recognized encryption that did not decrypt: ask the sender to
+    // resend (with a sender-key distribution / fresh session), then
+    // ack so the server does not redeliver this copy forever.
+    if decryptable {
+        send_retry_receipt(
+            transport, session, device, store, store_path, tree,
+            retry_count, missing_sender_key);
+    }
     if recognized {
         send_stanza_ack(transport, session, tree, 0);
     } else {

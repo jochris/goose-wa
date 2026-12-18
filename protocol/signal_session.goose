@@ -70,10 +70,11 @@ struct PrivacyToken {
 }
 
 root struct SignalStore {
-    sessions:       SignalSession[>..] = [],
-    prekeys:        OneTimePreKey[>..] = [],
-    privacy_tokens: PrivacyToken[>..]  = [],
-    next_prekey_id: u32                = 1,
+    sessions:       SignalSession[>..]    = [],
+    prekeys:        OneTimePreKey[>..]    = [],
+    privacy_tokens: PrivacyToken[>..]     = [],
+    sender_keys:    SenderKeyRecord[>..]  = [],
+    next_prekey_id: u32                   = 1,
 }
 
 fn empty_receiver_chain() -> ReceiverChain {

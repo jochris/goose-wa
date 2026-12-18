@@ -110,7 +110,7 @@ fn usync_users(transport: Transport&, session: NoiseSession&,
     }
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return results, false;
     }
     if iq_is_error(response) { return results, false; }
