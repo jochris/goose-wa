@@ -16,14 +16,22 @@ codes including the companion_finish key bundle, pair-success
 confirmation (device-identity HMAC and account signature verified,
 pair-device-sign sent, assigned JID/device id persisted), and
 reconnect login with the stored identity, including 515 stream-error
-reconnect, ping replies, and the post-login active IQ. Verified live
-against web.whatsapp.com: handshake, pair-device refs, and a pairing
-code issued by the server. Message send/receive, media, and groups
-are not yet implemented.
+reconnect, ping replies, and the post-login active IQ. One-to-one text
+messages work end to end: Signal sessions (X3DH plus double ratchet,
+skipped message keys, out-of-order delivery), prekey count/upload and
+bundle fetch over the encrypt IQ, LID resolution and device lists over
+USync, pkmsg/msg encryption per device (including device-sent copies
+to own devices), privacy tokens, stanza acks, and delivery receipts.
+Sessions, prekeys, and privacy tokens persist in a signal store file
+next to the device identity. Verified live against web.whatsapp.com:
+handshake, pairing, reconnect login, prekey upload, USync device
+lists, and decrypting incoming pkmsg stanzas. Media and group
+sender-key messages are not yet implemented.
 
 Native dependencies are bound through `extern` blocks: libsodium
 (`libsodium.so.23`) for Curve25519/Ed25519 and hashes, OpenSSL
-(`libssl`/`libcrypto`) for TLS, AES-GCM/CTR, PBKDF2, and bignums.
+(`libssl`/`libcrypto`) for TLS, AES-GCM/CTR/CBC, PBKDF2, and bignums,
+and libz for compressed binary nodes.
 
 ## Package layout
 
@@ -65,10 +73,19 @@ goose run test/codec_test.goose
 goose run test/token_test.goose
 goose run test/crypto_test.goose
 goose run test/identity_test.goose
+goose run test/signal_test.goose
 ```
 
 Request a pairing code (identity persists in the given file):
 
 ```sh
 goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin
+```
+
+Send one text message with the paired identity and wait for receipts
+and a reply (`--dry-run` only checks login, prekeys, and the
+recipient device list):
+
+```sh
+goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180
 ```

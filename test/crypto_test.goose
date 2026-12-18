@@ -95,6 +95,30 @@ fn main() {
     assert(other_ok);
     assert(!goose_wa::xeddsa_verify(other.pub, "signed prekey", signature));
 
+    // AES-256-CBC, NIST SP 800-38A F.2.5 first block (PKCS#7 padding
+    // appends a full block after the 16-byte plaintext).
+    let cbc_key = hex_bytes(
+        "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4");
+    let cbc_iv = hex_bytes("000102030405060708090a0b0c0d0e0f");
+    let cbc_plain = hex_bytes("6bc1bee22e409f96e93d7e117393172a");
+    let cbc_cipher, cbc_ok =
+        goose_wa::aes_cbc_encrypt(cbc_key, cbc_iv, cbc_plain);
+    assert(cbc_ok);
+    assert(cbc_cipher.len == 32);
+    assert(cbc_cipher[..16] ==
+           hex_bytes("f58c4c04d6e5f1ba779eabfb5f7bfbd6"));
+    let cbc_back, cbc_back_ok =
+        goose_wa::aes_cbc_decrypt(cbc_key, cbc_iv, cbc_cipher);
+    assert(cbc_back_ok);
+    assert(cbc_back == cbc_plain);
+    var cbc_tampered: u8[>..] = [];
+    cbc_tampered.append(cbc_cipher);
+    cbc_tampered[cbc_tampered.len - 1] =
+        cbc_tampered[cbc_tampered.len - 1] ^ 255;
+    let _, cbc_tamper_ok =
+        goose_wa::aes_cbc_decrypt(cbc_key, cbc_iv, cbc_tampered);
+    assert(!cbc_tamper_ok);
+
     // MD5 of the WhatsApp web version string shape.
     let hash, hash_ok = goose_wa::md5("2.3000.1050728964");
     assert(hash_ok);

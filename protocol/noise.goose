@@ -411,11 +411,13 @@ fn noise_send(transport: Transport&, session: NoiseSession&, plaintext: const u8
     return transport_send_frame(transport, ciphertext);
 }
 
-fn noise_receive(transport: Transport&, session: NoiseSession&) -> u8[>..], bool {
-    let frame, frame_ok = transport_read_frame(transport);
-    if !frame_ok {
-        noise_set_error(session, transport.error);
-        return frame, false;
+// Status: 1 frame, 0 timeout, -1 error. Negative timeout waits forever.
+fn noise_receive_timeout(transport: Transport&, session: NoiseSession&,
+                         timeout_ms: i64) -> u8[>..], i64 {
+    let frame, status = transport_read_frame_timeout(transport, timeout_ms);
+    if status != 1 {
+        if status < 0 { noise_set_error(session, transport.error); }
+        return frame, status;
     }
     let nonce = noise_nonce(session.read_counter);
     session.read_counter += 1;
@@ -423,8 +425,14 @@ fn noise_receive(transport: Transport&, session: NoiseSession&) -> u8[>..], bool
         aes_gcm_decrypt(session.read_key, nonce, frame, "");
     if !ok {
         noise_set_error(session, "failed to decrypt incoming frame");
+        return plaintext, -1;
     }
-    return plaintext, ok;
+    return plaintext, 1;
+}
+
+fn noise_receive(transport: Transport&, session: NoiseSession&) -> u8[>..], bool {
+    let frame, status = noise_receive_timeout(transport, session, -1);
+    return frame, status == 1;
 }
 
 fn noise_close(transport: Transport&) {

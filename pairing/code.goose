@@ -385,8 +385,26 @@ fn handle_pair_success(transport: Transport&, session: NoiseSession&,
         self_signed, 3,
         signed_identity[account_sig_start..account_sig_start + 64]);
     proto_field_bytes(self_signed, 4, device_sig);
+    // The stored account identity keeps the account signature key, the
+    // way whatsmeow stores Store.Account for device-identity nodes on
+    // prekey message stanzas.
+    var account_identity: u8[>..] = [];
+    proto_field_bytes(account_identity, 1, inner);
+    proto_field_bytes(account_identity, 2, account_key);
+    proto_field_bytes(
+        account_identity, 3,
+        signed_identity[account_sig_start..account_sig_start + 64]);
+    proto_field_bytes(account_identity, 4, device_sig);
     device.jid_user = jid_user;
     device.device_id = jid_device;
+    if account_identity.len <= 512 {
+        device.account_identity = account_identity;
+    }
+    let lid_user, lid_server, lid_device, lid_ok =
+        node_jid_attribute(tree, device_node, "lid");
+    if lid_ok && lid_user.len > 0 && lid_user.len <= 32 {
+        device.lid_user = lid_user;
+    }
     var out_tree = BinaryNodeTree {};
     let root = binary_node_add(out_tree, -1, "iq");
     binary_node_add_jid_attribute_components(

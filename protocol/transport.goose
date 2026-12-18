@@ -30,6 +30,9 @@ extern "ssl" {
     fn SSL_write(ssl: u64, buf: const u8&, num: i32) -> i32;
     fn SSL_shutdown(ssl: u64) -> i32;
     fn SSL_get_verify_result(ssl: u64) -> i64;
+    fn SSL_get_fd(ssl: u64) -> i32;
+    fn SSL_pending(ssl: u64) -> i32;
+    fn SSL_get_error(ssl: u64, ret: i32) -> i32;
     fn BIO_new_connect(name: const u8&) -> u64;
     fn BIO_read(bio: u64, buf: u8&, size: i32) -> i32;
     fn BIO_write(bio: u64, buf: const u8&, size: i32) -> i32;
@@ -37,10 +40,15 @@ extern "ssl" {
     fn BIO_ctrl(bio: u64, cmd: i32, larg: i64, parg: u64) -> i64;
 }
 
+extern "libc.so.6" {
+    fn poll(fds: u8&, nfds: u64, timeout_ms: i32) -> i32;
+}
+
 root struct Transport {
     state:       TransportState = TransportState.Disconnected,
     ctx:         u64            = 0,
     ssl:         u64            = 0,
+    fd:          i64            = -1,
     header_sent: bool           = false,
     incoming:    u8[>..]        = [],
     frame:       u8[>..]        = [],
@@ -218,6 +226,7 @@ fn transport_connect(transport: Transport&, host: u8[:], path: u8[:])
         return false;
     }
     SSL_set_bio(transport.ssl, bio, bio);
+    transport.fd = SSL_get_fd(transport.ssl);
     var host_name: u8[>..] = [];
     host_name.append(host);
     host_name.push(0);
@@ -286,6 +295,7 @@ fn transport_close(transport: Transport&) {
         SSL_CTX_free(transport.ctx);
         transport.ctx = 0;
     }
+    transport.fd = -1;
     transport.state = TransportState.Closed;
 }
 
@@ -328,10 +338,42 @@ fn transport_send_frame(transport: Transport&, payload: const u8[:]) -> bool {
     return ssl_write_all(transport, message);
 }
 
+// Wait until the socket is readable or the deadline (milliseconds since
+// the epoch, -1 for no deadline) passes. Returns false on timeout.
+fn transport_wait_readable(transport: Transport&, deadline_ms: i64) -> bool {
+    if transport.ssl != 0 && SSL_pending(transport.ssl) > 0 { return true; }
+    if transport.fd < 0 { return true; }
+    loop {
+        var timeout_ms: i32 = -1;
+        if deadline_ms >= 0 {
+            let remaining = deadline_ms - time_ns() / 1000000;
+            if remaining <= 0 { return false; }
+            timeout_ms = if remaining > 2147483647 { 2147483647 }
+                         else { remaining as! i32 };
+        }
+        // struct pollfd { int fd; short events; short revents; }, POLLIN = 1.
+        var pollfd: u8[8] = [0; 8];
+        let fd = transport.fd;
+        pollfd[0] = fd as! u8;
+        pollfd[1] = (fd >> 8) as! u8;
+        pollfd[2] = (fd >> 16) as! u8;
+        pollfd[3] = (fd >> 24) as! u8;
+        pollfd[4] = 1;
+        let ready = poll(pollfd[0], 1, timeout_ms);
+        if ready > 0 { return true; }
+        if ready == 0 { return false; }
+        if deadline_ms < 0 { return true; }
+    }
+}
+
 // Extract one complete WhatsApp frame payload from the incoming buffer,
 // reading more from the socket as needed. Ping frames are answered,
-// close frames end the connection.
-fn transport_read_frame(transport: Transport&) -> u8[>..], bool {
+// close frames end the connection. Status: 1 frame, 0 timeout, -1 error.
+// A negative timeout waits forever.
+fn transport_read_frame_timeout(transport: Transport&, timeout_ms: i64)
+    -> u8[>..], i64 {
+    var deadline_ms: i64 = -1;
+    if timeout_ms >= 0 { deadline_ms = time_ns() / 1000000 + timeout_ms; }
     loop {
         let payload, consumed, status =
             websocket_parse_message(transport.incoming);
@@ -350,7 +392,7 @@ fn transport_read_frame(transport: Transport&) -> u8[>..], bool {
                     var leftover: u8[>..] = [];
                     leftover.append(transport.frame[3 + wanted..]);
                     transport.frame = copy(leftover);
-                    return out, true;
+                    return out, 1;
                 }
             }
             continue;
@@ -364,18 +406,30 @@ fn transport_read_frame(transport: Transport&) -> u8[>..], bool {
         }
         if status == 3 {
             transport_set_error(transport, "websocket closed by server");
-            return [], false;
+            return [], -1;
         }
         if status < 0 {
             transport_set_error(transport, "websocket protocol error");
-            return [], false;
+            return [], -1;
+        }
+        if !transport_wait_readable(transport, deadline_ms) {
+            return [], 0;
         }
         let read = ssl_read_some(transport, transport.incoming);
         if read <= 0 {
+            // SSL_ERROR_WANT_READ (2) / WANT_WRITE (3): partial TLS
+            // record, wait for more instead of dropping the socket.
+            let ssl_error = SSL_get_error(transport.ssl, read as! i32);
+            if ssl_error == 2 || ssl_error == 3 { continue; }
             transport_set_error(transport, "socket read failed");
-            return [], false;
+            return [], -1;
         }
     }
+}
+
+fn transport_read_frame(transport: Transport&) -> u8[>..], bool {
+    let frame, status = transport_read_frame_timeout(transport, -1);
+    return frame, status == 1;
 }
 
 fn websocket_send_control(transport: Transport&, opcode: u8,
