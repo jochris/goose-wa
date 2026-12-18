@@ -1,6 +1,59 @@
 import goose_wa from "../";
 import os;
 
+fn pair_with_qr(identity_path: u8[:]) {
+    var client, client_ok = goose_wa::new_wa_client(identity_path);
+    if !client_ok {
+        print("client init failed: ", client.wa_client_error());
+        exit(1);
+    }
+    if client.wa_client_is_paired() {
+        print("already paired, connecting");
+        if !client.wa_client_connect() {
+            print("connect failed: ", client.wa_client_error());
+            exit(1);
+        }
+        print("login success, own device ",
+              client.wa_client_own_jid().device);
+        client.wa_client_disconnect();
+        return;
+    }
+    var payload, payload_ok = client.wa_client_pair_qr();
+    if !payload_ok {
+        print("pairing QR failed: ", client.wa_client_error());
+        exit(1);
+    }
+    print("pairing QR payload: ", payload);
+    for attempt in 32 {
+        let status = client.wa_client_wait_pairing_timeout(20000);
+        if status == goose_wa::PairWaitStatus.Paired {
+            print("pair-success confirmed and logged in, own device ",
+                  client.wa_client_own_jid().device);
+            client.wa_client_disconnect();
+            return;
+        }
+        if status == goose_wa::PairWaitStatus.TimedOut {
+            payload, payload_ok = client.wa_client_pair_qr_advance();
+            if payload_ok {
+                print("pairing QR payload: ", payload);
+                continue;
+            }
+        }
+        if status == goose_wa::PairWaitStatus.QrRefreshed {
+            payload, payload_ok = client.wa_client_pair_qr_current();
+            if payload_ok {
+                print("pairing QR payload: ", payload);
+                continue;
+            }
+        }
+        print("pairing wait ended: ", status, " ",
+              client.wa_client_error());
+        exit(1);
+    }
+    print("pairing QR attempts exhausted");
+    exit(1);
+}
+
 fn main() {
     var phone: u8[>..] = [];
     if arg_count() > 1 { arg(1, phone); }
@@ -9,6 +62,10 @@ fn main() {
         arg(2, identity_path);
     } else {
         identity_path.append("goose-wa-device.bin");
+    }
+    if phone == "--qr" {
+        pair_with_qr(identity_path);
+        return;
     }
     var device, device_ok =
         goose_wa::load_or_create_device_identity(identity_path);

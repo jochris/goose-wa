@@ -107,53 +107,15 @@ fn wa_client_pair(client: WaClient&, phone: u8[:]) -> u8[>..], bool {
 }
 
 fn wa_client_wait_pairing(client: WaClient&) -> bool {
-    if client.state != ConnectionState.Pairing {
-        wa_client_set_error(client, "pairing is not active");
-        return false;
-    }
-    for attempt in 512 {
-        var tree = BinaryNodeTree {};
-        if !receive_node(wa_client_transport, wa_client_session, tree) {
-            wa_client_set_error(client, wa_client_session.error);
-            break;
-        }
-        let tag = node_tag(tree, 0);
-        if tag == "notification" && wa_client_pairing.active {
-            if handle_code_pair_notification(
-                wa_client_transport, wa_client_session, client.device,
-                wa_client_pairing, tree) {
-                save_device_identity(client.identity_path, client.device);
-            }
-            continue;
-        }
-        if tag == "iq" {
-            if node_child(tree, 0, "pair-success") >= 0 {
-                if !handle_pair_success(
-                    wa_client_transport, wa_client_session,
-                    client.device, tree) {
-                    wa_client_set_error(client, wa_client_session.error);
-                    break;
-                }
-                save_device_identity(client.identity_path, client.device);
-                noise_close(wa_client_transport);
-                client.state = ConnectionState.Disconnected;
-                return wa_client_connect(client);
-            }
-            if is_ping(tree) {
-                answer_ping(
-                    wa_client_transport, wa_client_session, tree);
-            }
-            if node_child(tree, 0, "pair-device") >= 0 {
-                ack_pair_device(
-                    wa_client_transport, wa_client_session, tree);
-            }
-        }
-        if tag == "failure" || tag == "stream:error" ||
-           tag == "xmlstreamend" {
-            wa_client_set_error(client, "pairing stream ended");
-            break;
+    for attempt in 64 {
+        let status = wa_client_wait_pairing_timeout(client, -1);
+        if status == PairWaitStatus.Paired { return true; }
+        if status != PairWaitStatus.QrRefreshed &&
+           status != PairWaitStatus.TimedOut {
+            return false;
         }
     }
+    wa_client_set_error(client, "pairing timed out");
     noise_close(wa_client_transport);
     client.state = ConnectionState.Disconnected;
     return false;

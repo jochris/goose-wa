@@ -49,7 +49,8 @@ upload/download (image, sticker, audio, document, and video).
 | WebSocket transport over TLS, HTTP CONNECT proxy via `https_proxy` | Implemented, live-verified |
 | Noise_XX_25519_AESGCM_SHA256 handshake with server certificate verification | Implemented, live-verified |
 | Phone-number pairing code, pair-success confirmation, reconnect login (incl. 515 stream-error reconnect) | Implemented, live-verified |
-| QR pairing | Not implemented |
+| QR pairing (pair-device refs, QR payload, ref rotation), pairing wait loop, logout (remove-companion-device) | Implemented, unit-tested; QR scan and logout not yet live-verified |
+| Store management: session/prekey/sender-key/LID-cache CRUD, stats, checksummed identity+store backup and restore | Implemented, unit-tested |
 | Prekey count/upload, prekey bundle fetch | Implemented, live-verified |
 | USync: LID resolution and device lists | Implemented, live-verified |
 | Automatic LID to phone-number mapping (message alternates, group metadata, USync), persistent cache, `sender_pn` on incoming messages | Implemented, unit-tested and live-verified |
@@ -105,13 +106,16 @@ Each step below is a runnable program in `examples/`; the identity
 file defaults to `goose-wa-device.bin` and the signal store lives next
 to it as `goose-wa-device.bin.signal.bin`.
 
-1. **Pair your account.** Pairing uses a phone-number pairing code: the
-   program prints an 8-character code to enter under **WhatsApp →
-   Settings → Linked devices → Link a device → Link with phone number
-   instead**, then confirms pair-success, reconnects, and logs in with
-   the stored identity. Running it again just logs in as long as the
-   identity file still holds a paired JID.
-   Example: `goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin` (implementation: `pair_phone` at `pairing/code.goose` line 83, `noise_connect` at `protocol/transport/noise.goose` line 274)
+1. **Pair your account.** Pairing uses a phone-number pairing code or a
+   QR payload: the program prints an 8-character code to enter under
+   **WhatsApp → Settings → Linked devices → Link a device → Link with
+   phone number instead**, or with `--qr` prints the QR payload string
+   to render as a QR code and scan from **Linked devices → Link a
+   device**, rotating to the next server ref every 20 seconds until
+   pair-success, then reconnects and logs in with the stored identity.
+   Running it again just logs in as long as the identity file still
+   holds a paired JID.
+   Example: `goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin` or `goose run examples/pair.goose -- --qr goose-wa-device.bin` (implementation: `pair_phone` at `pairing/code.goose` line 83, `wa_client_pair_qr` at `client/pairing.goose` line 5, `noise_connect` at `protocol/transport/noise.goose` line 274)
 2. **Send and receive a direct message.** Sends one text message to a
    phone number, then waits for receipts and a reply, decrypting and
    printing incoming messages; `--dry-run` only logs in, checks prekeys
@@ -155,9 +159,15 @@ Two files hold all persistent state, and both are credentials:
   pairing and login.
 - **Signal store** (`<identity-file>.signal.bin`): Signal sessions,
   one-time prekeys, privacy tokens, and group sender keys, in a flat
-  binary format (currently version 2; version 1 files still load and are
-  upgraded on the next save). Managed with `load_or_create_signal_store`
-  / `save_signal_store`.
+  binary format (currently version 3; version 1 and 2 files still load
+  and are upgraded on the next save). Managed with
+  `load_or_create_signal_store` / `save_signal_store`, inspected and
+  pruned through the `store_*` helpers in `store/session.goose`,
+  `store/prekey.goose`, `store/sender_key.goose`, and
+  `store/lid_cache.goose`, and backed up together with the identity as
+  one checksummed file through `store/backup.goose`
+  (`store_backup_bytes` at line 25). A backup file is a full credential,
+  exactly like the two files it bundles.
 
 Keep both files private and out of version control (the repository's
 `.gitignore` already ignores `*.bin`). Anyone holding them can impersonate
@@ -216,15 +226,36 @@ Noise handshake, verifies the server certificate, and sends either a
 registration payload (identity has no JID yet) or a login payload
 (identity already paired). What happens next is driven by incoming nodes:
 
-1. **Pairing** (registration only): call
+1. **Pairing** (registration only), two ways. Phone code: call
    `pair_phone(transport, session, device, pairing, phone, true, "Chrome (Linux)")`
-   to request a pairing code, show the code to the user, and keep reading
-   nodes. A `notification` of type `companion_reg` goes to
-   `handle_code_pair_notification`, which sends the `companion_finish`
-   key bundle. The `pair-success` IQ goes to `handle_pair_success`, which
-   verifies the device-identity HMAC and account signature, sends
-   `pair-device-sign`, and persists the assigned JID/device id into the
-   identity. The server then closes the socket; reconnect and log in.
+   to request a pairing code and show the code to the user. QR: the
+   server sends a `pair-device` IQ carrying several `ref` children;
+   `pair_qr_capture` stores them and `pair_qr_current` builds the QR
+   payload (`ref`, base64 noise public key, base64 identity public
+   key, base64 ADV secret, comma-joined) to render and scan. Refs
+   expire quickly, so rotate with `pair_qr_advance` on a timer (the
+   example uses 20 seconds) and re-render; a fresh `pair-device` IQ
+   replaces the ref set. Either way, drive the wait with
+   `wait_for_pairing(transport, session, device, pairing, qr, timeout_ms)`,
+   which answers pings, acks `pair-device`, sends `companion_finish`
+   for code-pair notifications, and returns `PairWaitStatus`
+   (`QrRefreshed`, `TimedOut`, `Paired`, `Failed`, or `StreamEnded`) so
+   the caller can re-render the QR between calls. The `pair-success`
+   IQ goes to `handle_pair_success`, which verifies the device-identity
+   HMAC and account signature, sends `pair-device-sign`, and records
+   the assigned JID/device id in the identity (persist it with
+   `save_device_identity`). The server then closes the socket;
+   reconnect and log in. Through the facade this is
+   `wa_client_pair(client, phone)` or `wa_client_pair_qr(client)`,
+   then `wa_client_wait_pairing_timeout(client, timeout_ms)` (or the
+   blocking `wa_client_wait_pairing(client)`), which saves the
+   identity and reconnects into login on pair-success.
+   **Logout**: `send_logout` (facade: `wa_client_logout(client)`)
+   sends the `remove-companion-device` IQ for the own device; the
+   facade then clears the pairing from the identity (fresh ADV secret,
+   no JID/LID/account identity), wipes sessions, prekeys, sender keys,
+   privacy tokens, and LID mappings from the store, and saves both
+   files, so the next connect pairs from scratch.
 2. **Login**: a `success` node means logged in (it also carries the
    account LID, which the examples persist). A `stream:error` with code
    `515` means "reconnect now" — close, reconnect, log in again. A
@@ -240,8 +271,10 @@ registration payload (identity has no JID yet) or a login payload
    `message` nodes to `handle_incoming_message`.
 
 Implementation: `pair_phone` at `pairing/code.goose` line 83,
-`handle_pair_success` at line 275, and `noise_connect` at
-`protocol/transport/noise.goose` line 274.
+`handle_pair_success` at line 275, `pair_qr_payload` at
+`pairing/qr.goose` line 15, `wait_for_pairing` at `pairing/wait.goose`
+line 52, `send_logout` at `pairing/logout.goose` line 17, and
+`noise_connect` at `protocol/transport/noise.goose` line 274.
 
 ## Direct messages
 
@@ -567,7 +600,13 @@ functions taking `client: WaClient&` first, callable as
 | `new_wa_client_with_options(identity_path, options)` | With `ClientOptions { auto_reconnect, auto_read_receipt, auto_composing_presence }` |
 | `wa_client_connect(client) -> bool` | Noise connect, login (515 reconnect), active IQ, prekey top-up |
 | `wa_client_pair(client, phone) -> u8[>..], bool` | Request pairing code for an unpaired identity |
+| `wa_client_pair_qr(client) -> u8[>..], bool` | Connect for registration and return the first QR payload to render |
+| `wa_client_pair_qr_current(client)`, `wa_client_pair_qr_advance(client)` | Current QR payload; rotate to the next ref and return its payload |
 | `wa_client_wait_pairing(client) -> bool` | Wait for pair-success, then reconnect and log in |
+| `wa_client_wait_pairing_timeout(client, timeout_ms) -> PairWaitStatus` | Bounded pairing wait; `TimedOut`/`QrRefreshed` mean re-render the QR and call again, `Paired` means saved and logged in |
+| `wa_client_logout(client) -> bool` | Remove this companion device server-side, clear pairing, wipe and save the store |
+| `wa_client_backup(client, path)`, `wa_client_restore_backup(client, path)` | Checksummed identity+store backup file; restore only while disconnected |
+| `wa_client_store_stats(client) -> StoreStats`, `wa_client_clear_store(client)` | Store counts; wipe the store while disconnected |
 | `wa_client_disconnect(client)` | Close the connection |
 | `wa_client_state/is_paired/is_connected/own_jid/own_lid/error(client)` | Accessors |
 | `wa_client_send_text(client, phone, text)`, `wa_client_send_group_text(client, group, text)` | Text DM/group |
@@ -606,6 +645,14 @@ functions taking `client: WaClient&` first, callable as
 | `SignalStore` | Sessions, prekeys, privacy tokens, sender keys, LID/PN mappings |
 | `load_or_create_signal_store(path, store)`, `load_signal_store(path, store)`, `save_signal_store(path, store)` | Signal store file persistence (v3 write, v1+v2+v3 read) |
 | `signal_store_bytes(store)`, `signal_store_from_bytes(data, store)` | In-memory serialization |
+| `store_stats(store) -> StoreStats`, `store_clear_all(store) -> StoreStats` | Counts per section; wipe every section (`store/session.goose`) |
+| `store_session_count/has_session/delete_session/delete_sessions_for_user/prune_unestablished_sessions/clear_sessions(store, ...)` | Signal session management |
+| `store_prekey_count/ready_prekey_count/uploaded_prekey_count/generate_prekeys/has_prekey/delete_prekey/mark_prekey_uploaded/prune_uploaded_prekeys/clear_prekeys(store, ...)` | One-time prekey management (`store/prekey.goose`) |
+| `store_sender_key_count/has_sender_key/delete_sender_key/clear_sender_keys_for_group/clear_sender_keys(store, ...)` | Group sender-key management (`store/sender_key.goose`) |
+| `store_lid_mapping_count/remember_lid_pn/forget_lid/forget_pn/clear_lid_mappings(store, ...)` | LID/PN cache management (`store/lid_cache.goose`) |
+| `store_backup_bytes(device, store)`, `store_backup_from_bytes(data, device, store)` | Checksummed identity+store bundle (`GWBAK` v1, SHA-256 trailer) |
+| `save_store_backup(path, device, store)`, `load_store_backup(path, device, store)` | Backup file persistence |
+| `backup_store_files(identity_path, store_path, backup_path)`, `restore_store_backup(backup_path, identity_path, store_path)` | Bundle/restore the two credential files; restore validates checksum and both formats before writing |
 
 ### Connection, Noise, and requests (`protocol/transport/`)
 
@@ -629,11 +676,20 @@ functions taking `client: WaClient&` first, callable as
 
 | Function / type | Notes |
 | --- | --- |
-| `PairingState` | State carried through the pairing flow |
+| `PairingState` | State carried through the phone-code pairing flow |
 | `pair_phone(transport, session, device, pairing, phone, show_push, client_name) -> u8[>..], bool` | Request a pairing code; returns the code to show the user |
 | `handle_code_pair_notification(transport, session, device, pairing, tree) -> bool` | Sends `companion_finish` |
-| `handle_pair_success(transport, session, device, identity_path, tree) -> bool` | Verifies and confirms pair-success, persists JID/device id |
+| `handle_pair_success(transport, session, device, tree) -> bool` | Verifies and confirms pair-success, records JID/device id in the identity |
 | `ack_pair_device(transport, session, tree) -> bool` | Ack a `pair-device` IQ |
+| `PairQrState`, `PairQrRef` | QR refs captured from `pair-device`, with rotation index |
+| `pair_qr_payload(device, ref) -> u8[>..]` | QR payload string: ref and base64 noise/identity public keys and ADV secret |
+| `pair_qr_ref_count(tree)`, `pair_qr_ref_at(tree, index)` | Inspect refs on a `pair-device` node |
+| `pair_qr_capture(qr, tree)`, `pair_qr_current(qr, device)`, `pair_qr_advance(qr)`, `pair_qr_remaining(qr)`, `pair_qr_reset(qr)` | Capture refs, current payload, rotate to the next ref, count left, clear |
+| `PairWaitStatus` | `Waiting`, `QrRefreshed`, `Paired`, `Failed`, `StreamEnded`, `TimedOut` |
+| `pairing_handle_node(transport, session, device, pairing, qr, tree) -> PairWaitStatus` | Process one stanza during pairing (ping, pair-device, code notification, pair-success) |
+| `wait_for_pairing(transport, session, device, pairing, qr, timeout_ms) -> PairWaitStatus` | Bounded pairing wait loop for both code and QR flows |
+| `logout_node(device, id, tree)`, `send_logout(transport, session, pending, ids, device) -> bool` | Build/send the `remove-companion-device` IQ |
+| `device_clear_pairing(device) -> bool`, `pairing_clear_state(pairing, qr)` | Forget the pairing locally (fresh ADV secret) and clear pairing state |
 | `pair_phone_request(phone, ...)`, `PairPhoneRequest`, `PairPhoneResult`, `PairClientType` | Pairing request types |
 
 ### Prekeys and USync (`protocol/crypto/prekeys.goose`, `protocol/identity/usync.goose`)
@@ -801,12 +857,12 @@ Lower-level building blocks, exposed for tests and advanced use:
 ```text
 goose-wa/
 ├── goose_wa.goose          Package entry point; imports every module
-├── client/                 WaClient facade: connect, send, media, group, presence, receive
-│   ├── client.goose, connect.goose, events.goose
-│   └── send.goose, media.goose, group.goose, presence.goose, receive.goose
-├── pairing/                Phone-number pairing code flow
-│   ├── code.goose
-│   └── types.goose
+├── client/                 WaClient facade: connect, pairing, send, media, group, presence, receive, store
+│   ├── client.goose, connect.goose, events.goose, pairing.goose
+│   └── send.goose, media.goose, group.goose, presence.goose, receive.goose, store.goose
+├── pairing/                Pairing code and QR flows, pairing wait loop, logout
+│   ├── code.goose, qr.goose, wait.goose
+│   └── logout.goose, types.goose
 ├── protocol/
 │   ├── codec/              Binary string/node codec, token dictionaries, protobuf, compression
 │   │   ├── jid.goose
@@ -836,14 +892,19 @@ goose-wa/
 ├── store/
 │   ├── device.goose        Device store kinds
 │   ├── identity.goose      Device identity persistence
-│   └── signal_store.goose  Signal store file format (v1/v2 read, v3 write)
+│   ├── signal_store.goose  Signal store file format (v1/v2/v3 read, v3 write)
+│   ├── session.goose       Session management, store stats, clear-all
+│   ├── prekey.goose        One-time prekey management
+│   ├── sender_key.goose    Group sender-key management
+│   ├── lid_cache.goose     LID/PN cache management
+│   └── backup.goose        Checksummed identity+store backup and restore
 ├── types/
 │   ├── jid.goose           JIDs and server constants
 │   └── message.goose       Message data types
 ├── examples/
 │   ├── basic.goose         Minimal package usage
 │   ├── client.goose        WaClient facade: connect, presence, joined groups, one event
-│   ├── pair.goose          Pairing code and reconnect login
+│   ├── pair.goose          Pairing code or QR payload and reconnect login
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
 │   ├── media.goose         Send image/sticker/audio/document/video media, listen and download incoming media
@@ -864,7 +925,7 @@ one.
 | --- | --- | --- |
 | `examples/basic.goose` | `goose run examples/basic.goose` | Constructs a client and prints its state |
 | `examples/client.goose` | `goose run examples/client.goose -- [identity-file]` | WaClient facade: connect, presence, joined groups, one event |
-| `examples/pair.goose` | `goose run examples/pair.goose -- [phone] [identity-file]` | Pairing code (when unpaired) or reconnect login; prints incoming nodes |
+| `examples/pair.goose` | `goose run examples/pair.goose -- [phone \| --qr] [identity-file]` | Pairing code or QR payload (when unpaired) or reconnect login; prints incoming nodes |
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
 | `examples/quote_reaction.goose` | `goose run examples/quote_reaction.goose -- [identity-file] [wait-seconds] [--dm <phone> <webp> \| --only-me <webp> \| --send <group-jid> <webp>]` | Sends a text, a quoted reply, a reaction, and an EXIF-tagged sticker, then listens |
@@ -890,8 +951,11 @@ WebP/audio headers and sticker/audio encrypt and protobuf
 metadata, encrypt and protobuf (`document_video_test`), sticker EXIF metadata and quoted reply /
 reaction protobuf (`quote_reaction_test`), and button/list params,
 interactive protobuf, click parse, and the biz node
-(`interactive_test`), and automatic LID/PN mapping, stanza harvest,
-and store persistence (`lid_pn_test`), all under `test/`.
+(`interactive_test`), automatic LID/PN mapping, stanza harvest,
+and store persistence (`lid_pn_test`), and QR payload/ref rotation,
+pairing node handling, logout node, store session/prekey/sender-key/
+LID management, and backup round trip with tamper rejection
+(`pairing_store_test`), all under `test/`.
 Example: `goose run test/codec_test.goose` (codec implementation:
 `codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155)
 
@@ -976,9 +1040,11 @@ libsignal.
   replies and reactions cover text quotes
   (quoted media is not reconstructed) and plain emoji reactions. Other
   incoming non-text messages decrypt but expose no payload yet.
-- No QR pairing, group management, broadcast/status/newsletter sending,
-  history or app-state sync, presence/chatstate beyond "available", or
-  calls.
+- No group management, broadcast/status/newsletter sending, history
+  or app-state sync, presence/chatstate beyond "available", or calls.
+  QR pairing and logout are implemented and unit-tested but have not
+  yet been live-verified against a real scan/logout; the QR payload
+  is returned as a string for the caller to render.
 - Group messages the server marks `unavailable`/`sender_drop` carry no
   encrypted payload for this device and cannot be decrypted; requesting
   them from the phone (peer data operation) is not implemented.
@@ -1002,8 +1068,9 @@ libsignal.
 
 ## Security notes
 
-- `*.bin` identity/store files are full account credentials for the
-  linked device. Never commit, share, or upload them.
+- `*.bin` identity/store files, and any store backup file, are full
+  account credentials for the linked device. Never commit, share, or
+  upload them.
 - Pair only accounts you own or are authorized to operate, and respect
   WhatsApp's terms of service; unofficial clients can get numbers
   restricted or banned.
