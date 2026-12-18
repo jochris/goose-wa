@@ -32,6 +32,30 @@ fn main() {
     assert(reloaded_ok);
     assert(reloaded.identity.pub == created.identity.pub);
     delete_file(path);
+    // Version 2 fields (LID and account identity) round trip, and a
+    // version 1 file still loads with them empty.
+    var paired = device;
+    paired.jid_user = "6281234567890";
+    paired.device_id = 3;
+    paired.lid_user = "123456789012345";
+    paired.account_identity = "account-identity-bytes";
+    let paired_bytes = goose_wa::device_identity_bytes(paired);
+    let paired_loaded, paired_ok =
+        goose_wa::device_identity_from_bytes(paired_bytes);
+    assert(paired_ok);
+    assert(paired_loaded.jid_user == "6281234567890");
+    assert(paired_loaded.device_id == 3);
+    assert(paired_loaded.lid_user == "123456789012345");
+    assert(paired_loaded.account_identity == "account-identity-bytes");
+    var v1_bytes: u8[>..] = [];
+    v1_bytes.append(paired_bytes[..144 + paired.jid_user.len]);
+    v1_bytes[4] = 1;
+    let v1_loaded, v1_ok = goose_wa::device_identity_from_bytes(v1_bytes);
+    assert(v1_ok);
+    assert(v1_loaded.jid_user == "6281234567890");
+    assert(v1_loaded.lid_user.len == 0);
+    assert(v1_loaded.account_identity.len == 0);
+
     // Pairing code alphabet encoding is 8 chars for 5 bytes.
     var code_bytes: u8[5] = [0; 5];
     assert(goose_wa::linking_base32_encode(code_bytes) == "11111111");

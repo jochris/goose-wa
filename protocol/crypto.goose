@@ -28,6 +28,7 @@ extern "crypto" {
     fn EVP_CIPHER_CTX_free(ctx: u64);
     fn EVP_aes_256_gcm() -> u64;
     fn EVP_aes_256_ctr() -> u64;
+    fn EVP_aes_256_cbc() -> u64;
     fn EVP_EncryptInit_ex(ctx: u64, cipher: u64, engine: u64,
                           key: const u8&, iv: const u8&) -> i32;
     fn EVP_DecryptInit_ex(ctx: u64, cipher: u64, engine: u64,
@@ -351,6 +352,81 @@ fn aes_ctr_xor(key: const u8[:], iv: const u8[:], data: const u8[:])
     EVP_CIPHER_CTX_free(ctx);
     if !ok { return out, false; }
     out.append(buffer[..written]);
+    return out, true;
+}
+
+// AES-256-CBC with PKCS#7 padding, as Signal message keys use it.
+fn aes_cbc_encrypt(key: const u8[:], iv: const u8[:],
+                   plaintext: const u8[:]) -> u8[>..], bool {
+    var out: u8[>..] = [];
+    if key.len != 32 || iv.len != 16 { return out, false; }
+    var key_copy: u8[32] = [0; 32];
+    var iv_copy:  u8[16] = [0; 16];
+    for i in 32 { key_copy[i] = key[i]; }
+    for i in 16 { iv_copy[i] = iv[i]; }
+    var input: u8[>..] = [];
+    input.append(plaintext);
+    if input.len == 0 { input.push(0); }
+    var buffer: u8[>..] = [];
+    for i in plaintext.len + 32 { buffer.push(0); }
+    let ctx = EVP_CIPHER_CTX_new();
+    if ctx == 0 { return out, false; }
+    var ok = EVP_EncryptInit_ex(ctx, EVP_aes_256_cbc(), 0,
+                                key_copy[0], iv_copy[0]) == 1;
+    var written: i32 = 0;
+    if ok {
+        ok = EVP_EncryptUpdate(ctx, buffer[0], written,
+                               input[0], plaintext.len as! i32) == 1;
+    }
+    var final_len: i32 = 0;
+    if ok {
+        var tail: u8[32] = [0; 32];
+        ok = EVP_EncryptFinal_ex(ctx, tail[0], final_len) == 1;
+        if ok {
+            for i in final_len { buffer[written + i] = tail[i]; }
+        }
+    }
+    EVP_CIPHER_CTX_free(ctx);
+    if !ok { return out, false; }
+    out.append(buffer[..written + final_len]);
+    return out, true;
+}
+
+fn aes_cbc_decrypt(key: const u8[:], iv: const u8[:],
+                   ciphertext: const u8[:]) -> u8[>..], bool {
+    var out: u8[>..] = [];
+    if key.len != 32 || iv.len != 16 || ciphertext.len == 0 ||
+       ciphertext.len % 16 != 0 {
+        return out, false;
+    }
+    var key_copy: u8[32] = [0; 32];
+    var iv_copy:  u8[16] = [0; 16];
+    for i in 32 { key_copy[i] = key[i]; }
+    for i in 16 { iv_copy[i] = iv[i]; }
+    var input: u8[>..] = [];
+    input.append(ciphertext);
+    var buffer: u8[>..] = [];
+    for i in ciphertext.len + 16 { buffer.push(0); }
+    let ctx = EVP_CIPHER_CTX_new();
+    if ctx == 0 { return out, false; }
+    var ok = EVP_DecryptInit_ex(ctx, EVP_aes_256_cbc(), 0,
+                                key_copy[0], iv_copy[0]) == 1;
+    var written: i32 = 0;
+    if ok {
+        ok = EVP_DecryptUpdate(ctx, buffer[0], written,
+                               input[0], ciphertext.len as! i32) == 1;
+    }
+    var final_len: i32 = 0;
+    if ok {
+        var tail: u8[32] = [0; 32];
+        ok = EVP_DecryptFinal_ex(ctx, tail[0], final_len) == 1;
+        if ok {
+            for i in final_len { buffer[written + i] = tail[i]; }
+        }
+    }
+    EVP_CIPHER_CTX_free(ctx);
+    if !ok { return out, false; }
+    out.append(buffer[..written + final_len]);
     return out, true;
 }
 
