@@ -179,7 +179,8 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
     var tree = BinaryNodeTree {};
     let root = binary_node_add(tree, -1, "message");
     binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type", stanza_type);
+    binary_node_add_attribute(tree, root, "type",
+        if stanza_type == "interactive" { "text" } else { stanza_type });
     binary_node_add_jid_attribute(tree, root, "to", chat);
     if result.chat_is_lid {
         binary_node_add_jid_attribute(
@@ -215,6 +216,9 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
         let identity_node = binary_node_add(tree, root, "device-identity");
         binary_node_set_content(
             tree, identity_node, device.account_identity);
+    }
+    if stanza_type == "interactive" {
+        add_native_flow_biz_node(tree, root);
     }
     let token, token_ok = signal_privacy_token(store, chat);
     if token_ok && token.len > 0 {
@@ -303,7 +307,8 @@ fn send_group_prepared_message(transport: Transport&,
     var tree = BinaryNodeTree {};
     let root = binary_node_add(tree, -1, "message");
     binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type", stanza_type);
+    binary_node_add_attribute(tree, root, "type",
+        if stanza_type == "interactive" { "text" } else { stanza_type });
     binary_node_add_jid_attribute(tree, root, "to", group);
     if info.addressing_mode == "lid" {
         binary_node_add_attribute(tree, root, "addressing_mode", "lid");
@@ -337,6 +342,9 @@ fn send_group_prepared_message(transport: Transport&,
         binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
     }
     binary_node_set_content(tree, enc_node, skmsg);
+    if stanza_type == "interactive" {
+        add_native_flow_biz_node(tree, root);
+    }
     if store_path.len > 0 && !save_signal_store(store_path, store) {
         noise_set_error(session, "failed to save signal store");
         return false;

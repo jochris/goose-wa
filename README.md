@@ -27,6 +27,7 @@ upload/download (image, sticker, and audio).
 - [Image media](#image-media)
 - [Sticker and audio media](#sticker-and-audio-media)
 - [Quoted replies and reactions](#quoted-replies-and-reactions)
+- [Interactive buttons and lists](#interactive-buttons-and-lists)
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
 - [Examples](#examples)
@@ -57,6 +58,7 @@ upload/download (image, sticker, and audio).
 | Audio media: Ogg/MP3/WAV/MP4/FLAC upload, audio and voice-note (PTT) DM/group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM voice note) |
 | Other media (video/document) | Not implemented |
 | Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
+| Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
 | Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -83,108 +85,51 @@ The library is developed and tested on Linux x86-64.
 
 ## Install
 
-There is no package registry entry yet; use the repository directly:
-
-```sh
-git clone https://github.com/jochris/goose-wa.git
-cd goose-wa
-```
-
-Import it from a Goose program by relative path. A program in a sibling
-directory, for example, does:
-
-```goose
-import goose_wa from "../goose-wa/";
-
-fn main() {
-    let client = goose_wa::new_client(goose_wa::ClientOptions {});
-    print(client.connection_state());
-}
-```
-
+There is no package registry entry yet; clone
+`https://github.com/jochris/goose-wa.git` and use the repository
+directly. Import it from a Goose program by relative path, for example
+`import goose_wa from "../goose-wa/";` from a sibling directory.
 Programs inside this repository (see `examples/`) import it as
 `import goose_wa from "../";`. Everything public lives in the single
 `goose_wa` namespace.
 
 ## Quickstart
 
-### 1. Pair your account
+Each step below is a runnable program in `examples/`; the identity
+file defaults to `goose-wa-device.bin` and the signal store lives next
+to it as `goose-wa-device.bin.signal.bin`.
 
-Pairing uses a phone-number pairing code. The device identity (noise,
-identity, and signed-prekey keys, plus the assigned JID/device id after
-pairing) is persisted in the file you name:
-
-```sh
-goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin
-```
-
-The program prints an 8-character pairing code. On your phone, open
-**WhatsApp → Settings → Linked devices → Link a device → Link with phone
-number instead**, and enter the code. After pair-success the program
-confirms the pairing, reconnects, and logs in with the stored identity.
-Running the same command again just logs in (no new code) as long as the
-identity file still holds a paired JID.
-
-### 2. Send and receive a direct message
-
-```sh
-# Send one text message to a phone number, then wait up to 180s for
-# receipts and a reply (incoming messages are decrypted and printed):
-goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180
-
-# Dry run: log in, check prekeys and the recipient device list, send
-# nothing, and only listen:
-goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180 --dry-run
-```
-
-### 3. Groups: list, send, listen
-
-```sh
-# List joined groups, then listen for incoming DM/group messages:
-goose run examples/group.goose -- goose-wa-device.bin 180 --list
-
-# Send one test text message to a group, then listen:
-goose run examples/group.goose -- goose-wa-device.bin 180 \
-    --send 120363000000000000@g.us
-
-# Listen only (direct and group messages are decrypted and printed):
-goose run examples/group.goose -- goose-wa-device.bin 180
-```
-
-### 4. Group image: send, verify download, listen
-
-```sh
-# Send a JPEG/PNG/GIF to a group, download the uploaded copy back and
-# verify it, then listen (incoming images are downloaded to /tmp):
-goose run examples/media.goose -- goose-wa-device.bin 60 \
-    --send 120363000000000000@g.us photo.jpg "halo gambar"
-
-# Or send to the joined group whose subject is exactly "Only Me":
-goose run examples/media.goose -- goose-wa-device.bin 60 \
-    --only-me photo.jpg "halo gambar"
-
-# Stickers (WebP) and voice notes (Ogg Opus) work the same way, in DMs
-# and groups; incoming stickers/audio are downloaded to /tmp too:
-goose run examples/media.goose -- goose-wa-device.bin 60 \
-    --dm-sticker 6281234567890 sticker.webp
-goose run examples/media.goose -- goose-wa-device.bin 60 \
-    --dm-voice 6281234567890 voice.ogg 2
-goose run examples/media.goose -- goose-wa-device.bin 60 \
-    --only-me-sticker sticker.webp
-goose run examples/media.goose -- goose-wa-device.bin 60 \
-    --only-me-voice voice.ogg 2
-```
-
-### 5. Quoted reply, reaction, sticker metadata
-
-```sh
-# Send a text, a quoted reply to it, a reaction to it, and a sticker
-# carrying EXIF pack/author metadata, all in one DM (or group):
-goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 \
-    --dm 6281234567890 sticker.webp
-goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 \
-    --only-me sticker.webp
-```
+1. **Pair your account.** Pairing uses a phone-number pairing code: the
+   program prints an 8-character code to enter under **WhatsApp →
+   Settings → Linked devices → Link a device → Link with phone number
+   instead**, then confirms pair-success, reconnects, and logs in with
+   the stored identity. Running it again just logs in as long as the
+   identity file still holds a paired JID.
+   Example: `goose run examples/pair.goose -- 6281234567890 goose-wa-device.bin`
+2. **Send and receive a direct message.** Sends one text message to a
+   phone number, then waits for receipts and a reply, decrypting and
+   printing incoming messages; `--dry-run` only logs in, checks prekeys
+   and the recipient device list, and listens.
+   Example: `goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180`
+3. **Groups: list, send, listen.** Lists joined groups (`--list`),
+   sends one test text message to a group (`--send <group-jid>`), or
+   just listens, decrypting direct and group messages.
+   Example: `goose run examples/group.goose -- goose-wa-device.bin 180 --list`
+4. **Media: image, sticker, audio.** Sends a JPEG/PNG/GIF image, a WebP
+   sticker, or an audio/voice note to a DM or group, verifies the
+   uploaded copy by downloading it back, then listens and downloads
+   incoming media to `/tmp`. `--only-me` targets the joined group whose
+   subject is exactly "Only Me".
+   Example: `goose run examples/media.goose -- goose-wa-device.bin 60 --only-me photo.jpg "halo gambar"`
+5. **Quoted reply, reaction, sticker metadata.** Sends a text, a quoted
+   reply to it, a reaction to it, and a sticker carrying EXIF
+   pack/author metadata, in a DM (`--dm`) or group (`--only-me` /
+   `--send`).
+   Example: `goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 --dm 6281234567890 sticker.webp`
+6. **Interactive buttons and list.** Sends a native-flow card with a
+   quick-reply button and a single select list, then listens and
+   prints clicks.
+   Example: `goose run examples/interactive.goose -- goose-wa-device.bin 60 --dm 6281234567890`
 
 ## Concepts
 
@@ -276,15 +221,10 @@ registration payload (identity has no JID yet) or a login payload
 
 ### Sending
 
-```goose
-let result, ok = goose_wa::send_text_message(
-    transport, session, pending, ids, device, store, store_path,
-    "6281234567890", "halo!");
-// result: id, ack_error, ack_time, participants, pkmsg_count, chat_is_lid
-```
-
-`send_text_message` resolves the recipient's LID, lists recipient and own
-devices over USync, fetches prekey bundles for devices without a session,
+Example: `examples/message.goose` sends one DM and waits for receipts
+and a reply. `send_text_message` resolves the recipient's LID, lists
+recipient and own devices over USync, fetches prekey bundles for
+devices without a session,
 encrypts per device (`pkmsg` for a fresh session, `msg` afterwards,
 including device-sent copies to your own other devices), attaches the
 device identity and privacy token when needed, saves the store, sends one
@@ -297,32 +237,14 @@ server accepted the message; delivery/read receipts arrive later as
 Hand every `message` node to `handle_incoming_message`. It decrypts
 `pkmsg`/`msg` enc nodes (creating the session from a prekey message when
 needed, consuming the one-time prekey), unpads, extracts text, saves the
-store, and sends the delivery receipt. It returns an `IncomingText`:
-
-```goose
-struct IncomingText {
-    id:         u8[..128],
-    chat:       JID,        // conversation (group JID for group messages)
-    sender:     JID,        // participant for group messages
-    timestamp:  i64,
-    push_name:  u8[..128],
-    enc_type:   u8[..16],   // "pkmsg", "msg", or "skmsg"
-    is_from_me: bool,
-    is_group:   bool,
-    decrypted:  bool,
-    has_image:  bool,
-    image:      ImageInfo,  // valid when has_image is true
-    has_sticker: bool,
-    sticker:    StickerInfo, // valid when has_sticker is true
-    has_audio:  bool,
-    audio:      AudioInfo,   // valid when has_audio is true
-    has_quote:  bool,
-    quoted:     QuotedMessage, // valid when has_quote is true
-    has_reaction: bool,
-    reaction:   ReactionInfo,  // valid when has_reaction is true
-    text:       u8[>..],    // text, or the image caption
-}
-```
+store, and sends the delivery receipt. It returns an `IncomingText`
+with fields `id`, `chat` (the group JID for group messages), `sender`
+(the participant for group messages), `timestamp`, `push_name`,
+`enc_type` (`"pkmsg"`, `"msg"`, or `"skmsg"`), `is_from_me`,
+`is_group`, `decrypted`, `has_image` / `image`, `has_sticker` /
+`sticker`, `has_audio` / `audio`, `has_quote` / `quoted`,
+`has_reaction` / `reaction`, `interactive_response` (the parsed
+button/list click), and `text` (the text, or the image caption).
 
 Text extraction covers conversation text, extended text, device-sent
 wrappers, and the ephemeral/view-once wrappers. Image messages set
@@ -345,33 +267,22 @@ with a `count` attribute and decrypts through the same path.
 
 ### Listing groups and group info
 
-```goose
-var groups: goose_wa::JoinedGroup[>..] = [];
-goose_wa::get_joined_groups(transport, session, pending, ids, groups);
-// each: jid, subject, addressing_mode, participant_count
-
-var info = goose_wa::GroupInfo { jid: goose_wa::JID { .. } };
-goose_wa::get_group_info(transport, session, pending, ids, group_jid, info);
-// info: jid, subject, addressing_mode, participants, alternates
-```
-
-`participants` are the member JIDs as the server lists them (phone number
-or LID, per the group's addressing mode); `alternates[i]` is the other
+`get_joined_groups` fills a list of `JoinedGroup` (`jid`, `subject`,
+`addressing_mode`, `participant_count`); `get_group_info` fills a
+`GroupInfo` (`jid`, `subject`, `addressing_mode`, `participants`,
+`alternates`). Example: `examples/group.goose -- --list` prints the
+joined groups. `participants` are the member JIDs as the server lists
+them (phone number or LID, per the group's addressing mode);
+`alternates[i]` is the other
 identity of `participants[i]` when the server provides it.
 
 ### Sending
 
-```goose
-let result, ok = goose_wa::send_group_text_message(
-    transport, session, pending, ids, device, store, store_path,
-    group_jid, "halo grup!");
-// result: id, ack_error, ack_time, participant_count, devices,
-//         pkmsg_count, addressing_mode, plus diagnostics
-//         wire_devices, phash, sender_iteration
-```
-
-`send_group_text_message_fresh` is the same send after recreating every
-participant Signal session from a fresh prekey bundle and rotating our
+Example: `examples/group.goose -- --send <group-jid>` sends one group
+text message and listens. `send_group_text_message` sends one group
+text message and waits for the ack; `send_group_text_message_fresh` is
+the same send after recreating every participant Signal session from a
+fresh prekey bundle and rotating our
 sender key — the recovery move when a group message acks at the server
 but never appears on recipient devices.
 
@@ -435,18 +346,8 @@ delivery — persists in the signal store.
 
 JPEG, PNG, and GIF images are supported. Sending to a group uploads the
 encrypted image first, then sends the image protobuf through the normal
-sender-key group path:
-
-```goose
-var plaintext: u8[>..] = [];
-read_file("photo.jpg", plaintext);
-let result, ok = goose_wa::send_group_image_message(
-    transport, session, pending, ids, device, store, store_path,
-    group_jid, plaintext, "halo gambar");
-// result: id, ack_error, ack_time, participant_count, devices,
-//         pkmsg_count, addressing_mode, direct_path, file_length,
-//         width, height, mimetype, image
-```
+sender-key group path. Example: `examples/media.goose` sends an image
+to a DM or group and downloads incoming images.
 
 The upload follows WhatsApp's media protocol: query `media_conn`
 (`w:m` IQ) for an auth token and hosts, generate a random 32-byte media
@@ -464,15 +365,7 @@ Downloading reverses it. For an incoming image, hand
 `incoming.image` to `download_image_media` with a fresh
 `MediaConnection`; it GETs the direct path from a media host, verifies
 the encrypted SHA-256, the truncated HMAC, and the plaintext SHA-256,
-and returns the decrypted bytes:
-
-```goose
-var connection = goose_wa::MediaConnection {};
-goose_wa::query_media_connection(transport, session, pending, ids,
-                                connection);
-let plaintext, error, ok =
-    goose_wa::download_image_media(connection, incoming.image);
-```
+and returns the decrypted bytes.
 
 `upload_image_media` and `download_image_media` are also usable
 directly. Media HTTP runs over TLS with certificate verification and
@@ -486,18 +379,8 @@ Stickers are WebP images (static or animated; dimensions are read from
 the VP8/VP8L/VP8X header). They reuse the image media path — HKDF info
 `WhatsApp Image Keys`, upload to `/mms/image/<token>` — but travel as a
 `StickerMessage` protobuf (waE2E field 26) with `mediatype="sticker"`
-on the enc node:
-
-```goose
-var plaintext: u8[>..] = [];
-read_file("sticker.webp", plaintext);
-let result, ok = goose_wa::send_sticker_message(
-    transport, session, pending, ids, device, store, store_path,
-    "6281234567890", plaintext);
-// or send_group_sticker_message(..., group_jid, plaintext)
-// result: SendMediaResult with id, ack_error, participants/devices,
-//         pkmsg_count, media_type, uploaded, sticker, audio
-```
+on the enc node. Example: `examples/media.goose` sends stickers and
+audio/voice notes to DMs and groups.
 
 Audio files (Ogg/Opus, MP3, WAV, MP4/M4A, FLAC, detected from the file
 header) use HKDF info `WhatsApp Audio Keys` and upload to
@@ -506,16 +389,7 @@ field 8). Pass `ptt=true` for a voice note (`mediatype="ptt"`, the
 blue-microphone bubble) or `ptt=false` for a plain audio file
 (`mediatype="audio"`). `seconds` is the duration shown in the bubble;
 pass 0 to have it derived from an Ogg Opus stream's granule position.
-A 64-bucket waveform is generated and attached:
-
-```goose
-var plaintext: u8[>..] = [];
-read_file("voice.ogg", plaintext);
-let result, ok = goose_wa::send_audio_message(
-    transport, session, pending, ids, device, store, store_path,
-    "6281234567890", plaintext, 0, true);
-// or send_group_audio_message(..., group_jid, plaintext, 0, true)
-```
+A 64-bucket waveform is generated and attached.
 
 Incoming stickers and audio arrive through `handle_incoming_message`
 as `incoming.sticker` / `incoming.audio` (URL, direct path, mimetype,
@@ -534,16 +408,7 @@ semantics: it drops any existing `EXIF` chunk, sets the EXIF flag in
 `VP8X` (synthesizing a `VP8X` chunk for plain VP8/VP8L files), and
 appends the new chunk. `parse_sticker_metadata` reads it back, for
 example from a downloaded incoming sticker. The send helpers do the
-rewrite before upload:
-
-```goose
-let metadata = goose_wa::sticker_metadata("test", "test", "🔥");
-let result, ok = goose_wa::send_sticker_message_with_metadata(
-    transport, session, pending, ids, device, store, store_path,
-    "6281234567890", plaintext, metadata);
-// or send_group_sticker_message_with_metadata(..., group_jid,
-//                                              plaintext, metadata)
-```
+rewrite before upload.
 
 `sticker_metadata(pack_name, publisher, emojis)` takes a
 comma-separated emoji list; the pack id defaults to
@@ -555,36 +420,53 @@ A quoted reply is an `ExtendedTextMessage` (waE2E field 6) whose
 `ContextInfo` (field 17) names the quoted stanza id, its sender
 (`participant`), the quoted message itself, and, in groups, the group
 as `remoteJid`. Build the quote from the id a send returned (or an
-incoming message's id) and the quoted sender's JID:
-
-```goose
-let quoted = goose_wa::quoted_text_message(
-    first_result.id, own_jid, "test");
-let result, ok = goose_wa::send_quoted_text_message(
-    transport, session, pending, ids, device, store, store_path,
-    "6281234567890", "test", quoted);
-// or send_group_quoted_text_message(..., group_jid, "test", quoted)
-```
+incoming message's id) and the quoted sender's JID. Example:
+`examples/quote_reaction.goose` sends a text, quoted reply, reaction,
+and tagged sticker.
 
 A reaction is a `ReactionMessage` (waE2E field 46) keyed by the target
 message: chat JID, from-me flag, target id, and the target sender as
 `participant` for other people's group messages. It travels with stanza
 `type="reaction"` and `decrypt-fail="hide"` on the enc nodes. An empty
-reaction text removes a previous reaction:
-
-```goose
-let result, ok = goose_wa::send_reaction_message(
-    transport, session, pending, ids, device, store, store_path,
-    "6281234567890", first_result.id, true, "🔥");
-// or send_group_reaction_message(..., group_jid, target_id,
-//                                target_sender_jid, false, "🔥")
-```
+reaction text removes a previous reaction.
 
 Both return `SendMediaResult` with `media_type` `"quote"` or
 `"reaction"` and the usual id/ack fields. Incoming quoted replies and
 reactions are parsed by `handle_incoming_message` into
 `incoming.quoted` / `incoming.reaction`.
 
+## Interactive buttons and lists
+
+An interactive card is a native-flow `InteractiveMessage` (waE2E
+field 45) wrapped in a view-once message (field 37) with
+`MessageContextInfo` device-list metadata version 2. The stanza must
+also carry the companion `biz` node
+(`interactive type="native_flow" v="1"` containing
+`native_flow v="9" name="mixed"`); without it WhatsApp silently
+drops the message even though the server acks it. The send functions
+attach that node for both DMs and groups.
+
+Buttons are native-flow entries with a name and a JSON params string.
+Helpers build the two common kinds. Example:
+`examples/interactive.goose` sends a button/list card and prints
+clicks.
+
+`quick_reply_button(display_text, id)` sends
+`{"display_text": ..., "id": ...}`; `single_select_button(title,
+sections)` sends `{"title": ..., "sections": [{"title": ...,
+"rows": [{"title": ..., "description": ..., "id": ...}]}]}` with at
+most 16 rows per section. `native_flow_button(name, params_json)`
+passes any other native-flow button through unchanged. The result is
+a `SendMediaResult` with `media_type` `"interactive"`.
+
+Clicks come back as `InteractiveResponseMessage` (field 48) whose
+native-flow `paramsJSON` carries the chosen `id`; legacy
+`ButtonsResponseMessage` (field 43) and `ListResponseMessage`
+(field 39) clicks are parsed too. `handle_incoming_message` fills
+`incoming.interactive_response` (`kind`, `name`, `id`,
+`display_text`, `params_json`, `version`) and copies the chosen id
+into `incoming.text`, so command dispatch can treat a click like a
+typed command.
 
 ## API reference
 
@@ -756,6 +638,20 @@ Not yet wired to the protocol; provided for API shape only.
 | `wa_quoted_text_message_bytes(text, quoted)`, `wa_reaction_message_bytes(chat, sender, from_me, target_id, reaction, timestamp_ms)`, `wa_context_info_bytes(quoted)`, `wa_message_key_bytes(chat, sender, from_me, target_id)` | Build the waE2E protobufs |
 | `QuotedMessage`, `ReactionInfo` | Quote/reaction descriptors (see above) |
 
+### Interactive buttons and lists (`protocol/interactive.goose`)
+
+| Function / type | Notes |
+| --- | --- |
+| `quick_reply_button(display_text, id) -> InteractiveButton` | Native-flow quick-reply button |
+| `list_row(title, description, id) -> ListRow`, `list_section(title, rows) -> ListSection` | Single-select list building blocks, max 16 rows per section |
+| `single_select_button(title, sections) -> InteractiveButton` | Native-flow single-select list button |
+| `native_flow_button(name, params_json) -> InteractiveButton` | Any other native-flow button, params passed through |
+| `send_interactive_message(..., recipient_phone, body, footer, buttons) -> SendMediaResult, bool` | Send an interactive card in a DM and wait for the ack |
+| `send_group_interactive_message(..., group, body, footer, buttons) -> SendMediaResult, bool` | Same, to a group via sender key |
+| `parse_interactive_response(data, response) -> bool` | Extract a click from a decrypted waE2E message (native flow, buttons, or list response) |
+| `wa_interactive_message_bytes(body, footer, buttons)`, `add_native_flow_biz_node(tree, root)` | Build the waE2E protobuf and the companion biz node |
+| `InteractiveButton`, `ListRow`, `ListSection`, `InteractiveResponse` | Button/list descriptors and parsed click |
+
 ### Binary nodes and codec (`protocol/codec/`, `protocol/node_query.goose`, `goose_wa.goose`)
 
 | Function / type | Notes |
@@ -828,6 +724,7 @@ goose-wa/
 │   ├── sticker_audio_send.goose Sticker/audio DM and group sending
 │   ├── sticker_metadata.goose Sticker EXIF pack/author metadata
 │   ├── quote_reaction.goose Quoted replies and reactions, DM and group
+│   ├── interactive.goose   Interactive native-flow buttons and lists
 │   └── group_message.goose Group info/list, group text message sending
 ├── store/
 │   ├── device.goose        Device store kinds
@@ -842,7 +739,8 @@ goose-wa/
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
 │   ├── media.goose         Send image/sticker/audio media, listen and download incoming media
-│   └── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
+│   ├── quote_reaction.goose Send text, quoted reply, reaction, tagged sticker
+│   └── interactive.goose   Send button/list card, listen for clicks
 └── test/                   Executable tests (see below)
 ```
 
@@ -860,6 +758,7 @@ one.
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
 | `examples/quote_reaction.goose` | `goose run examples/quote_reaction.goose -- [identity-file] [wait-seconds] [--dm <phone> <webp> \| --only-me <webp> \| --send <group-jid> <webp>]` | Sends a text, a quoted reply, a reaction, and an EXIF-tagged sticker, then listens |
+| `examples/interactive.goose` | `goose run examples/interactive.goose -- [identity-file] [wait-seconds] [--dm <phone> \| --only-me \| --send <group-jid>]` | Sends a quick-reply button and single-select list card, then listens and prints clicks |
 | `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption] \| --dm <phone> <image> [caption] \| --dm-sticker <phone> <webp> \| --dm-audio <phone> <audio> [seconds] \| --dm-voice <phone> <ogg> [seconds] \| --only-me-sticker <webp> \| --only-me-audio <audio> [seconds] \| --only-me-voice <ogg> [seconds] \| --send-sticker <group-jid> <webp> \| --send-audio <group-jid> <audio> [seconds] \| --send-voice <group-jid> <ogg> [seconds]]` | Sends image/sticker/audio media to a DM or group, then listens and downloads incoming media to `/tmp` |
 
 All examples default to `goose-wa-device.bin` as the identity file and
@@ -868,20 +767,19 @@ keep the signal store next to it as `goose-wa-device.bin.signal.bin`.
 ## Tests
 
 Tests are plain Goose programs with assertions; a passing test exits
-silently with status 0.
-
-```sh
-goose run test/client_test.goose       # client skeleton, JID parsing
-goose run test/codec_test.goose        # binary string/node codec
-goose run test/token_test.goose        # token dictionaries
-goose run test/crypto_test.goose       # crypto primitives
-goose run test/identity_test.goose     # device identity persistence
-goose run test/signal_test.goose       # two-party Signal sessions, store round trip
-goose run test/sender_key_test.goose   # group sender keys, store v1/v2, phash, group parsing
-goose run test/media_test.goose        # image dimensions, media encrypt/decrypt, protobuf, HTTP helpers
-goose run test/sticker_audio_test.goose # WebP/audio headers, sticker/audio encrypt, protobuf
-goose run test/quote_reaction_test.goose # sticker EXIF metadata, quoted reply and reaction protobuf
-```
+silently with status 0. They cover the client skeleton and JID parsing
+(`client_test`), the binary string/node codec (`codec_test`), token
+dictionaries (`token_test`), crypto primitives (`crypto_test`), device
+identity persistence (`identity_test`), two-party Signal sessions and
+store round trip (`signal_test`), group sender keys, store v1/v2,
+`phash`, and group parsing (`sender_key_test`), image dimensions,
+media encrypt/decrypt, protobuf, and HTTP helpers (`media_test`),
+WebP/audio headers and sticker/audio encrypt and protobuf
+(`sticker_audio_test`), sticker EXIF metadata and quoted reply /
+reaction protobuf (`quote_reaction_test`), and button/list params,
+interactive protobuf, click parse, and the biz node
+(`interactive_test`), all under `test/`.
+Example: `goose run test/codec_test.goose`
 
 The sender-key implementation has additionally been cross-checked
 against libsignal (the Go implementation WhatsApp clients use): a
@@ -956,8 +854,10 @@ libsignal.
 - Media covers images (JPEG/PNG/GIF), WebP stickers, and audio/voice
   notes (Ogg/MP3/WAV/MP4/FLAC), DM and group send, with incoming parse
   and download in DMs and groups. No video/document media, JPEG or PNG
-  thumbnails, polls, edits/revokes, location, contacts, or
-  interactive messages. Quoted replies and reactions cover text quotes
+  thumbnails, polls, edits/revokes, location, or contacts.
+  Interactive messages cover native-flow quick reply and single
+  select lists with a text body/footer (no header media). Quoted
+  replies and reactions cover text quotes
   (quoted media is not reconstructed) and plain emoji reactions. Other
   incoming non-text messages decrypt but expose no payload yet.
 - No QR pairing, group management, broadcast/status/newsletter sending,
@@ -1000,11 +900,8 @@ libsignal.
   of growing a file past roughly a thousand lines (the token dictionary
   tables are the exception).
 - Add a test program under `test/` for new protocol logic, and keep the
-  whole suite green:
-
-  ```sh
-  for t in test/*_test.goose; do goose run "$t" || echo "FAIL $t"; done
-  ```
+  whole suite green, for example:
+  `for t in test/*_test.goose; do goose run "$t" || echo "FAIL $t"; done`
 
 - Run `goose format` on changed files before committing.
 - Never commit identity or signal store files (`*.bin` is gitignored).

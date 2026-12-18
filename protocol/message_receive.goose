@@ -3,26 +3,28 @@ import std;
 namespace goose_wa;
 
 struct IncomingText {
-    id:           u8[..128],
-    chat:         JID,
-    sender:       JID,
-    timestamp:    i64,
-    push_name:    u8[..128],
-    enc_type:     u8[..16],
-    is_from_me:   bool,
-    is_group:     bool,
-    decrypted:    bool,
-    has_image:    bool,
-    image:        ImageInfo,
-    has_sticker:  bool,
-    sticker:      StickerInfo,
-    has_audio:    bool,
-    audio:        AudioInfo,
-    has_quote:    bool,
-    quoted:       QuotedMessage,
-    has_reaction: bool,
-    reaction:     ReactionInfo,
-    text:         u8[>..],
+    id:                       u8[..128],
+    chat:                     JID,
+    sender:                   JID,
+    timestamp:                i64,
+    push_name:                u8[..128],
+    enc_type:                 u8[..16],
+    is_from_me:               bool,
+    is_group:                 bool,
+    decrypted:                bool,
+    has_image:                bool,
+    image:                    ImageInfo,
+    has_sticker:              bool,
+    sticker:                  StickerInfo,
+    has_audio:                bool,
+    audio:                    AudioInfo,
+    has_quote:                bool,
+    quoted:                   QuotedMessage,
+    has_reaction:             bool,
+    reaction:                 ReactionInfo,
+    has_interactive_response: bool,
+    interactive_response:     InteractiveResponse,
+    text:                     u8[>..],
 }
 
 fn copy_jid_attribute(out: BinaryNodeTree&, out_node: i64, key: u8[:],
@@ -252,12 +254,14 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
                            store_path: u8[:], tree: BinaryNodeTree&)
     -> IncomingText, bool {
     var incoming = IncomingText {
-        id:           "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
-        push_name:    "", enc_type: "", is_from_me: false, is_group: false,
-        decrypted:    false, has_image: false, image: ImageInfo {},
-        has_sticker:  false, sticker: StickerInfo {}, has_audio: false,
-        audio:        AudioInfo {}, has_quote: false, quoted: QuotedMessage {},
-        has_reaction: false, reaction: ReactionInfo {}, text: [],
+        id:                       "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
+        push_name:                "", enc_type: "", is_from_me: false, is_group: false,
+        decrypted:                false, has_image: false, image: ImageInfo {},
+        has_sticker:              false, sticker: StickerInfo {}, has_audio: false,
+        audio:                    AudioInfo {}, has_quote: false, quoted: QuotedMessage {},
+        has_reaction:             false, reaction: ReactionInfo {},
+        has_interactive_response: false,
+        interactive_response:     InteractiveResponse {}, text: [],
     };
     if node_tag(tree, 0) != "message" { return incoming, false; }
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -389,6 +393,15 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
             incoming.has_reaction = true;
             incoming.reaction = reaction;
             incoming.decrypted = true;
+        }
+        var interactive_response = InteractiveResponse {};
+        if parse_interactive_response(plaintext, interactive_response) {
+            incoming.has_interactive_response = true;
+            incoming.interactive_response = interactive_response;
+            incoming.decrypted = true;
+            if interactive_response.id.len > 0 {
+                incoming.text = copy(interactive_response.id);
+            }
         }
         if store_path.len > 0 { save_signal_store(store_path, store); }
     }
