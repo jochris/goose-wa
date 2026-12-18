@@ -2,7 +2,6 @@ import std;
 
 namespace goose_wa;
 
-
 struct IncomingText {
     id:         u8[..128],
     chat:       JID,
@@ -13,6 +12,8 @@ struct IncomingText {
     is_from_me: bool,
     is_group:   bool,
     decrypted:  bool,
+    has_image:  bool,
+    image:      ImageInfo,
     text:       u8[>..],
 }
 
@@ -245,7 +246,8 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
     var incoming = IncomingText {
         id:        "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
         push_name: "", text: [], enc_type: "", is_from_me: false,
-        is_group:  false, decrypted: false,
+        is_group:  false, decrypted: false, has_image: false,
+        image:     ImageInfo {},
     };
     if node_tag(tree, 0) != "message" { return incoming, false; }
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -344,6 +346,15 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
         if text_ok {
             incoming.text = copy(text);
             incoming.decrypted = true;
+        }
+        var image = ImageInfo {};
+        if parse_image_info(plaintext, image) {
+            incoming.has_image = true;
+            incoming.image = image;
+            incoming.decrypted = true;
+            if image.caption.len > 0 {
+                incoming.text = copy(image.caption);
+            }
         }
         if store_path.len > 0 { save_signal_store(store_path, store); }
     }

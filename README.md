@@ -3,11 +3,13 @@
 A WhatsApp Web client library written in [Goose](https://goose-lang.dev),
 implementing the WhatsApp multi-device protocol from scratch: binary node
 codec, Noise handshake, pairing, Signal end-to-end encryption for direct
-messages, and sender-key encryption for group messages.
+messages, sender-key encryption for group messages, and encrypted image
+media upload/download.
 
 > **Status: alpha.** The protocol core works end to end against
 > `web.whatsapp.com` (pairing, reconnect login, direct text messages, and
-> group text messages), but the API is still low-level and blocking: the
+> group text and image messages), but the API is still low-level and
+> blocking: the
 > caller drives the connection loop, like the programs in `examples/`.
 > The high-level `Client` facade in `client/` is only a skeleton and is
 > not wired to the protocol yet. Expect breaking changes.
@@ -22,6 +24,7 @@ messages, and sender-key encryption for group messages.
 - [Pairing and reconnect](#pairing-and-reconnect)
 - [Direct messages](#direct-messages)
 - [Group messages](#group-messages)
+- [Image media](#image-media)
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
 - [Examples](#examples)
@@ -47,7 +50,8 @@ messages, and sender-key encryption for group messages.
 | Privacy tokens (`tctoken`), stanza acks, delivery receipts, retry receipts | Implemented, live-verified |
 | Group info and joined-group list (`w:g2`) | Implemented, live-verified |
 | Group text messages: sender-key distribution, `skmsg` encrypt/decrypt, skipped keys, participant list hash | Implemented, unit-tested (incl. cross-checked against libsignal) and live-verified |
-| Media (image/video/audio/document/sticker upload and download) | Not implemented |
+| Image media: encrypted upload, group send, incoming parse, download/decrypt | Implemented, unit-tested and live-verified |
+| Other media (video/audio/document/sticker) | Not implemented |
 | Reactions, polls, edits, revokes, quoted/context info | Not implemented (incoming text extraction only) |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -140,6 +144,19 @@ goose run examples/group.goose -- goose-wa-device.bin 180 \
 
 # Listen only (direct and group messages are decrypted and printed):
 goose run examples/group.goose -- goose-wa-device.bin 180
+```
+
+### 4. Group image: send, verify download, listen
+
+```sh
+# Send a JPEG/PNG/GIF to a group, download the uploaded copy back and
+# verify it, then listen (incoming images are downloaded to /tmp):
+goose run examples/media.goose -- goose-wa-device.bin 60 \
+    --send 120363000000000000@g.us photo.jpg "halo gambar"
+
+# Or send to the joined group whose subject is exactly "Only Me":
+goose run examples/media.goose -- goose-wa-device.bin 60 \
+    --only-me photo.jpg "halo gambar"
 ```
 
 ## Concepts
@@ -266,13 +283,18 @@ struct IncomingText {
     is_from_me: bool,
     is_group:   bool,
     decrypted:  bool,
-    text:       u8[>..],    // empty when the message carries no text
+    has_image:  bool,
+    image:      ImageInfo,  // valid when has_image is true
+    text:       u8[>..],    // text, or the image caption
 }
 ```
 
 Text extraction covers conversation text, extended text, device-sent
-wrappers, and the ephemeral/view-once wrappers. Other message types
-decrypt successfully but yield empty `text` for now.
+wrappers, and the ephemeral/view-once wrappers. Image messages set
+`has_image`, fill `image` (URL, direct path, mimetype, caption, media
+key, file hashes, length, dimensions), and copy the caption into
+`text`. Other message types decrypt successfully but yield empty
+`text` for now.
 
 If a recognized enc node cannot be decrypted, a retry receipt is sent
 (with our key bundle when a group sender key is missing or on later
@@ -369,6 +391,55 @@ implemented.
 participant, and `enc_type` is `"skmsg"` for the group payload.
 Sender-key state — including skipped message keys for out-of-order
 delivery — persists in the signal store.
+
+## Image media
+
+JPEG, PNG, and GIF images are supported. Sending to a group uploads the
+encrypted image first, then sends the image protobuf through the normal
+sender-key group path:
+
+```goose
+var plaintext: u8[>..] = [];
+read_file("photo.jpg", plaintext);
+let result, ok = goose_wa::send_group_image_message(
+    transport, session, pending, ids, device, store, store_path,
+    group_jid, plaintext, "halo gambar");
+// result: id, ack_error, ack_time, participant_count, devices,
+//         pkmsg_count, addressing_mode, direct_path, file_length,
+//         width, height, mimetype, image
+```
+
+The upload follows WhatsApp's media protocol: query `media_conn`
+(`w:m` IQ) for an auth token and hosts, generate a random 32-byte media
+key, expand it with HKDF-SHA256 (info `WhatsApp Image Keys`, 112 bytes)
+into IV, AES-256-CBC key, and HMAC key, encrypt, append the first 10
+bytes of `HMAC-SHA256(mac_key, IV || ciphertext)`, and POST the result
+to `/mms/image/<token>` on a media host, where the token is the
+base64url SHA-256 of the encrypted bytes. The returned URL and direct
+path go into the `ImageMessage` protobuf together with the mimetype,
+caption, plaintext and encrypted SHA-256 hashes, file length,
+dimensions, media key, and media-key timestamp. The group stanza uses
+`type="media"` and the `skmsg` enc node carries `mediatype="image"`.
+
+Downloading reverses it. For an incoming image, hand
+`incoming.image` to `download_image_media` with a fresh
+`MediaConnection`; it GETs the direct path from a media host, verifies
+the encrypted SHA-256, the truncated HMAC, and the plaintext SHA-256,
+and returns the decrypted bytes:
+
+```goose
+var connection = goose_wa::MediaConnection {};
+goose_wa::query_media_connection(transport, session, pending, ids,
+                                connection);
+let plaintext, error, ok =
+    goose_wa::download_image_media(connection, incoming.image);
+```
+
+`upload_image_media` and `download_image_media` are also usable
+directly. Media HTTP runs over TLS with certificate verification and
+honors the same `https_proxy` CONNECT tunnel as the WebSocket
+transport. No JPEG thumbnail is generated yet; recipients fetch the
+full image from the direct path.
 
 ## API reference
 
@@ -490,6 +561,21 @@ Not yet wired to the protocol; provided for API shape only.
 | `sender_key_decrypt(store, group, sender, content) -> u8[>..], bool` | Verify and decrypt an `skmsg` payload (padded plaintext) |
 | `SenderKeyRecord`, `SenderKeyState` | Persisted sender-key state (in `SignalStore.sender_keys`) |
 
+### Image media (`protocol/media.goose`, `group_media.goose`, `http_client.goose`)
+
+| Function / type | Notes |
+| --- | --- |
+| `query_media_connection(transport, session, pending, ids, connection) -> bool` | Fill `MediaConnection` (auth token and media hosts) via the `w:m` IQ |
+| `upload_image_media(connection, plaintext) -> UploadedImage, u8[>..], bool` | Encrypt and upload a JPEG/PNG/GIF; error text on failure |
+| `download_image_media(connection, image) -> u8[>..], u8[>..], bool` | Download, verify hashes/HMAC, and decrypt an image |
+| `send_group_image_message(transport, session, pending, ids, device, store, store_path, group, plaintext, caption) -> SendGroupImageResult, bool` | Upload, then send to a group and wait for the ack |
+| `parse_image_info(data, image) -> bool` | Extract `ImageInfo` from a decrypted waE2E message |
+| `wa_image_message_bytes(uploaded, caption) -> u8[>..]` | Build the waE2E image message protobuf |
+| `encrypt_image_media(plaintext, media_key)`, `decrypt_image_media(encrypted, media_key, file_sha256, file_enc_sha256)` | Media encryption primitives |
+| `image_dimensions(data) -> i64, i64, u8[>..], bool` | Width, height, and mimetype for JPEG/PNG/GIF |
+| `MediaConnection`, `UploadedImage`, `ImageInfo`, `SendGroupImageResult` | Result types (see above) |
+| `https_request(host, method, path, body, content_type) -> HttpResponse, u8[>..], bool` | Minimal HTTPS client used for media hosts |
+
 ### Binary nodes and codec (`protocol/codec/`, `protocol/node_query.goose`, `goose_wa.goose`)
 
 | Function / type | Notes |
@@ -553,6 +639,9 @@ goose-wa/
 │   ├── sender_key.goose    Group sender keys (distribution, skmsg, skipped keys)
 │   ├── message_send.goose  Direct text message sending
 │   ├── message_receive.goose Message receiving, receipts, acks, privacy tokens
+│   ├── http_client.goose   Minimal HTTPS client for media hosts
+│   ├── media.goose         Image media connection, upload/download, protobuf
+│   ├── group_media.goose   Group image message sending
 │   └── group_message.goose Group info/list, group text message sending
 ├── store/
 │   ├── device.goose        Device store kinds
@@ -565,7 +654,8 @@ goose-wa/
 │   ├── basic.goose         Minimal package usage
 │   ├── pair.goose          Pairing code and reconnect login
 │   ├── message.goose       Send one DM, wait for receipts/reply
-│   └── group.goose         List groups, send one group message, listen
+│   ├── group.goose         List groups, send one group message, listen
+│   └── media.goose         Send a group image, verify download, listen
 └── test/                   Executable tests (see below)
 ```
 
@@ -582,6 +672,7 @@ one.
 | `examples/pair.goose` | `goose run examples/pair.goose -- [phone] [identity-file]` | Pairing code (when unpaired) or reconnect login; prints incoming nodes |
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
+| `examples/media.goose` | `goose run examples/media.goose -- [identity-file] [wait-seconds] [--send <group-jid> <image> [caption] \| --only-me <image> [caption]]` | Sends a group image, downloads the uploaded copy back to verify it, then listens and downloads incoming images to `/tmp` |
 
 All examples default to `goose-wa-device.bin` as the identity file and
 keep the signal store next to it as `goose-wa-device.bin.signal.bin`.
@@ -599,6 +690,7 @@ goose run test/crypto_test.goose       # crypto primitives
 goose run test/identity_test.goose     # device identity persistence
 goose run test/signal_test.goose       # two-party Signal sessions, store round trip
 goose run test/sender_key_test.goose   # group sender keys, store v1/v2, phash, group parsing
+goose run test/media_test.goose        # image dimensions, media encrypt/decrypt, protobuf, HTTP helpers
 ```
 
 The sender-key implementation has additionally been cross-checked
@@ -645,6 +737,12 @@ libsignal.
   or on later retries, capped below 5 retries); other stanzas are acked
   so the server does not redeliver them forever. Stanzas that arrive
   while waiting for an IQ result are acked and queued for the main loop.
+- **Image media.** `media_conn` auth/hosts over the `w:m` IQ, HKDF
+  media keys (`WhatsApp Image Keys`), AES-256-CBC plus a 10-byte
+  truncated HMAC, upload to `/mms/image/<base64url enc-hash>`, and
+  download by direct path with encrypted-hash, HMAC, and plaintext-hash
+  verification. Group image stanzas are `type="media"` with
+  `mediatype="image"` on the `skmsg` node.
 - **Privacy tokens.** `trusted_contact` tokens are stored from
   notifications, attached to direct messages and USync queries, and
   issued back after a successful direct send.
@@ -657,9 +755,11 @@ libsignal.
 
 ## Limitations
 
-- Text only: no media, reactions, polls, edits/revokes, location,
-  contacts, or interactive messages, in either direction. Incoming
-  non-text messages decrypt but expose no payload yet.
+- Image media only (JPEG/PNG/GIF, group send; incoming images parse
+  and download in DMs and groups). No video/audio/document/sticker
+  media, JPEG thumbnails, reactions, polls, edits/revokes, location,
+  contacts, or interactive messages. Other incoming non-text messages
+  decrypt but expose no payload yet.
 - No QR pairing, group management, broadcast/status/newsletter sending,
   history or app-state sync, presence/chatstate beyond "available", or
   calls.
