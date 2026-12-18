@@ -24,17 +24,15 @@ Native dependencies are bound through `extern` blocks: libsodium
 ## Package layout
 
 - `goose_wa.goose`: package entry point and module imports
-- `client/`: client facade and connection state
-- `pairing/`: QR and phone-pairing types
+- `client/`: client facade, connection state, and event types
+- `pairing/`: pairing types and phone-number pairing code flow
 - `protocol/`: websocket transport, Noise handshake, crypto, protobuf
   wire encoding, and node query helpers
 - `protocol/codec/`: binary string and node-tree encoding and decoding
 - `store/`: device/session storage abstractions
 - `types/`: JIDs and message data types
-- `events/`: client event types
 - `test/`: executable API smoke tests
 - `examples/`: minimal package usage
-- `test/codec_test.goose`: codec round-trip and malformed-input tests
 
 Protocol modules can be organized under `protocol/` by transport, codec, and
 cryptography concerns; storage backends belong under `store/`.
