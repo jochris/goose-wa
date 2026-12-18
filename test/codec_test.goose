@@ -45,11 +45,11 @@ fn main() {
     assert(dictionary_extra_ok);
     assert(dictionary_extra == [goose_wa::CODEC_DICTIONARY_0, 117]);
 
-    let bad_dictionary: u8[2] = [goose_wa::CODEC_DICTIONARY_3, 255];
-    let bad_dictionary_text, bad_dictionary_end, bad_dictionary_ok =
-        goose_wa::codec_decode_string(bad_dictionary, 0);
-    assert(!bad_dictionary_ok && bad_dictionary_end == 0);
-    assert(bad_dictionary_text.len == 0);
+    let last_dictionary: u8[2] = [goose_wa::CODEC_DICTIONARY_3, 255];
+    let last_dictionary_text, last_dictionary_end, last_dictionary_ok =
+        goose_wa::codec_decode_string(last_dictionary, 0);
+    assert(last_dictionary_ok && last_dictionary_end == 2);
+    assert(last_dictionary_text == "1961");
 
     var runtime_dictionary = goose_wa::CodecTokenDictionary {
         entries: [],
@@ -160,7 +160,7 @@ fn main() {
     assert(decoded_dictionary_jid.server == goose_wa::SERVER_INTEROP);
     let custom_missing, custom_missing_end, custom_missing_ok =
         goose_wa::codec_decode_string_with_dictionary(
-            bad_dictionary, 0, runtime_dictionary);
+            last_dictionary, 0, runtime_dictionary);
     assert(!custom_missing_ok && custom_missing_end == 0);
     assert(custom_missing.len == 0);
 
@@ -202,10 +202,11 @@ fn main() {
         goose_wa::codec_decode_string(truncated, 0);
     assert(!truncated_ok && truncated_end == 0 && truncated_text.len == 0);
 
-    let unsupported: u8[2] = [goose_wa::CODEC_DICTIONARY_0, 0];
-    let unsupported_text, unsupported_end, unsupported_ok =
-        goose_wa::codec_decode_string(unsupported, 0);
-    assert(!unsupported_ok && unsupported_end == 0 && unsupported_text.len == 0);
+    let first_dictionary: u8[2] = [goose_wa::CODEC_DICTIONARY_0, 0];
+    let first_dictionary_text, first_dictionary_end, first_dictionary_ok =
+        goose_wa::codec_decode_string(first_dictionary, 0);
+    assert(first_dictionary_ok && first_dictionary_end == 2);
+    assert(first_dictionary_text == "read-self");
 
     let standard_jid, standard_jid_ok =
         goose_wa::parse_jid("62812345@s.whatsapp.net");

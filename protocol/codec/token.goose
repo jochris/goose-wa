@@ -1,5 +1,6 @@
 namespace goose_wa;
 
+let CODEC_DICT_VERSION: u8 = 3;
 let CODEC_DICTIONARY_0: u8 = 236;
 let CODEC_DICTIONARY_1: u8 = 237;
 let CODEC_DICTIONARY_2: u8 = 238;

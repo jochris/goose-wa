@@ -1,6 +1,8 @@
 namespace goose_wa;
 
 fn codec_single_token_index(value: u8[:]) -> u8, bool {
+    if value == "xmlstreamstart" { return 1, true; }
+    if value == "xmlstreamend" { return 2, true; }
     if value == "s.whatsapp.net" { return 3, true; }
     if value == "type" { return 4, true; }
     if value == "participant" { return 5, true; }
@@ -8,83 +10,238 @@ fn codec_single_token_index(value: u8[:]) -> u8, bool {
     if value == "receipt" { return 7, true; }
     if value == "id" { return 8, true; }
     if value == "notification" { return 9, true; }
+    if value == "disappearing_mode" { return 10, true; }
     if value == "status" { return 11, true; }
     if value == "jid" { return 12, true; }
     if value == "broadcast" { return 13, true; }
     if value == "user" { return 14, true; }
     if value == "devices" { return 15, true; }
+    if value == "device_hash" { return 16, true; }
     if value == "to" { return 17, true; }
+    if value == "offline" { return 18, true; }
     if value == "message" { return 19, true; }
     if value == "result" { return 20, true; }
+    if value == "class" { return 21, true; }
     if value == "xmlns" { return 22, true; }
+    if value == "duration" { return 23, true; }
     if value == "notify" { return 24, true; }
     if value == "iq" { return 25, true; }
     if value == "t" { return 26, true; }
     if value == "ack" { return 27, true; }
     if value == "g.us" { return 28, true; }
     if value == "enc" { return 29, true; }
+    if value == "urn:xmpp:whatsapp:push" { return 30, true; }
     if value == "presence" { return 31, true; }
+    if value == "config_value" { return 32, true; }
+    if value == "picture" { return 33, true; }
+    if value == "verified_name" { return 34, true; }
+    if value == "config_code" { return 35, true; }
+    if value == "key-index-list" { return 36, true; }
+    if value == "contact" { return 37, true; }
+    if value == "mediatype" { return 38, true; }
+    if value == "routing_info" { return 39, true; }
+    if value == "edge_routing" { return 40, true; }
     if value == "get" { return 41, true; }
     if value == "read" { return 42, true; }
+    if value == "urn:xmpp:ping" { return 43, true; }
+    if value == "fallback_hostname" { return 44, true; }
+    if value == "0" { return 45, true; }
     if value == "chatstate" { return 46, true; }
+    if value == "business_hours_config" { return 47, true; }
+    if value == "unavailable" { return 48, true; }
+    if value == "download_buckets" { return 49, true; }
+    if value == "skmsg" { return 50, true; }
+    if value == "verified_level" { return 51, true; }
     if value == "composing" { return 52, true; }
     if value == "handshake" { return 53, true; }
+    if value == "device-list" { return 54, true; }
+    if value == "media" { return 55, true; }
+    if value == "text" { return 56, true; }
+    if value == "fallback_ip4" { return 57, true; }
+    if value == "media_conn" { return 58, true; }
     if value == "device" { return 59, true; }
+    if value == "creation" { return 60, true; }
+    if value == "location" { return 61, true; }
+    if value == "config" { return 62, true; }
     if value == "item" { return 63, true; }
+    if value == "fallback_ip6" { return 64, true; }
+    if value == "count" { return 65, true; }
+    if value == "w:profile:picture" { return 66, true; }
     if value == "image" { return 67, true; }
+    if value == "business" { return 68, true; }
+    if value == "2" { return 69, true; }
+    if value == "hostname" { return 70, true; }
+    if value == "call-creator" { return 71, true; }
+    if value == "display_name" { return 72, true; }
+    if value == "relaylatency" { return 73, true; }
+    if value == "platform" { return 74, true; }
+    if value == "abprops" { return 75, true; }
     if value == "success" { return 76, true; }
     if value == "msg" { return 77, true; }
+    if value == "offline_preview" { return 78, true; }
+    if value == "prop" { return 79, true; }
+    if value == "key-index" { return 80, true; }
+    if value == "v" { return 81, true; }
+    if value == "day_of_week" { return 82, true; }
+    if value == "pkmsg" { return 83, true; }
     if value == "version" { return 84, true; }
+    if value == "1" { return 85, true; }
     if value == "ping" { return 86, true; }
+    if value == "w:p" { return 87, true; }
     if value == "download" { return 88, true; }
     if value == "video" { return 89, true; }
     if value == "set" { return 90, true; }
+    if value == "specific_hours" { return 91, true; }
+    if value == "props" { return 92, true; }
+    if value == "primary" { return 93, true; }
+    if value == "unknown" { return 94, true; }
     if value == "hash" { return 95, true; }
+    if value == "commerce_experience" { return 96, true; }
+    if value == "last" { return 97, true; }
+    if value == "subscribe" { return 98, true; }
+    if value == "max_buckets" { return 99, true; }
     if value == "call" { return 100, true; }
     if value == "profile" { return 101, true; }
+    if value == "member_since_text" { return 102, true; }
+    if value == "close_time" { return 103, true; }
+    if value == "call-id" { return 104, true; }
+    if value == "sticker" { return 105, true; }
+    if value == "mode" { return 106, true; }
     if value == "participants" { return 107, true; }
     if value == "value" { return 108, true; }
     if value == "query" { return 109, true; }
+    if value == "profile_options" { return 110, true; }
+    if value == "open_time" { return 111, true; }
     if value == "code" { return 112, true; }
     if value == "list" { return 113, true; }
     if value == "host" { return 114, true; }
+    if value == "ts" { return 115, true; }
     if value == "contacts" { return 116, true; }
     if value == "upload" { return 117, true; }
     if value == "lid" { return 118, true; }
+    if value == "preview" { return 119, true; }
     if value == "update" { return 120, true; }
+    if value == "usync" { return 121, true; }
+    if value == "w:stats" { return 122, true; }
     if value == "delivery" { return 123, true; }
+    if value == "auth_ttl" { return 124, true; }
     if value == "context" { return 125, true; }
+    if value == "fail" { return 126, true; }
+    if value == "cart_enabled" { return 127, true; }
+    if value == "appdata" { return 128, true; }
+    if value == "category" { return 129, true; }
+    if value == "atn" { return 130, true; }
+    if value == "direct_connection" { return 131, true; }
+    if value == "decrypt-fail" { return 132, true; }
+    if value == "relay_id" { return 133, true; }
+    if value == "mmg-fallback.whatsapp.net" { return 134, true; }
     if value == "target" { return 135, true; }
     if value == "available" { return 136, true; }
     if value == "name" { return 137, true; }
+    if value == "last_id" { return 138, true; }
+    if value == "mmg.whatsapp.net" { return 139, true; }
+    if value == "categories" { return 140, true; }
+    if value == "401" { return 141, true; }
+    if value == "is_new" { return 142, true; }
+    if value == "index" { return 143, true; }
+    if value == "tctoken" { return 144, true; }
+    if value == "ip4" { return 145, true; }
+    if value == "token_id" { return 146, true; }
+    if value == "latency" { return 147, true; }
     if value == "recipient" { return 148, true; }
     if value == "edit" { return 149, true; }
+    if value == "ip6" { return 150, true; }
     if value == "add" { return 151, true; }
+    if value == "thumbnail-document" { return 152, true; }
+    if value == "26" { return 153, true; }
+    if value == "paused" { return 154, true; }
+    if value == "true" { return 155, true; }
+    if value == "identity" { return 156, true; }
+    if value == "stream:error" { return 157, true; }
+    if value == "key" { return 158, true; }
+    if value == "sidelist" { return 159, true; }
+    if value == "background" { return 160, true; }
+    if value == "audio" { return 161, true; }
+    if value == "3" { return 162, true; }
+    if value == "thumbnail-image" { return 163, true; }
+    if value == "biz-cover-photo" { return 164, true; }
+    if value == "cat" { return 165, true; }
+    if value == "gcm" { return 166, true; }
+    if value == "thumbnail-video" { return 167, true; }
     if value == "error" { return 168, true; }
     if value == "auth" { return 169, true; }
+    if value == "deny" { return 170, true; }
+    if value == "serial" { return 171, true; }
+    if value == "in" { return 172, true; }
     if value == "registration" { return 173, true; }
+    if value == "thumbnail-link" { return 174, true; }
     if value == "remove" { return 175, true; }
+    if value == "00" { return 176, true; }
+    if value == "gif" { return 177, true; }
+    if value == "thumbnail-gif" { return 178, true; }
     if value == "tag" { return 179, true; }
+    if value == "capability" { return 180, true; }
+    if value == "multicast" { return 181, true; }
+    if value == "item-not-found" { return 182, true; }
     if value == "description" { return 183, true; }
+    if value == "business_hours" { return 184, true; }
+    if value == "config_expo_key" { return 185, true; }
+    if value == "md-app-state" { return 186, true; }
     if value == "expiration" { return 187, true; }
+    if value == "fallback" { return 188, true; }
     if value == "ttl" { return 189, true; }
+    if value == "300" { return 190, true; }
+    if value == "md-msg-hist" { return 191, true; }
+    if value == "device_orientation" { return 192, true; }
     if value == "out" { return 193, true; }
+    if value == "w:m" { return 194, true; }
+    if value == "open_24h" { return 195, true; }
+    if value == "side_list" { return 196, true; }
     if value == "token" { return 197, true; }
+    if value == "inactive" { return 198, true; }
+    if value == "01" { return 199, true; }
     if value == "document" { return 200, true; }
+    if value == "te2" { return 201, true; }
     if value == "played" { return 202, true; }
     if value == "encrypt" { return 203, true; }
     if value == "msgr" { return 204, true; }
+    if value == "hide" { return 205, true; }
+    if value == "direct_path" { return 206, true; }
+    if value == "12" { return 207, true; }
     if value == "state" { return 208, true; }
+    if value == "not-authorized" { return 209, true; }
     if value == "url" { return 210, true; }
+    if value == "terminate" { return 211, true; }
     if value == "signature" { return 212, true; }
+    if value == "status-revoke-delay" { return 213, true; }
+    if value == "02" { return 214, true; }
+    if value == "te" { return 215, true; }
+    if value == "linked_accounts" { return 216, true; }
+    if value == "trusted_contact" { return 217, true; }
+    if value == "timezone" { return 218, true; }
+    if value == "ptt" { return 219, true; }
+    if value == "kyc-id" { return 220, true; }
+    if value == "privacy_token" { return 221, true; }
+    if value == "readreceipts" { return 222, true; }
+    if value == "appointment_only" { return 223, true; }
+    if value == "address" { return 224, true; }
+    if value == "expected_ts" { return 225, true; }
     if value == "privacy" { return 226, true; }
+    if value == "7" { return 227, true; }
     if value == "android" { return 228, true; }
     if value == "interactive" { return 229, true; }
+    if value == "device-identity" { return 230, true; }
     if value == "enabled" { return 231, true; }
+    if value == "attribute_padding" { return 232, true; }
+    if value == "1080" { return 233, true; }
+    if value == "03" { return 234, true; }
+    if value == "screen_height" { return 235, true; }
     return 0, false;
 }
 
 fn codec_single_token_value(index: u8) -> u8[:], bool {
+    if index == 1 { return "xmlstreamstart", true; }
+    if index == 2 { return "xmlstreamend", true; }
     if index == 3 { return "s.whatsapp.net", true; }
     if index == 4 { return "type", true; }
     if index == 5 { return "participant", true; }
@@ -92,78 +249,231 @@ fn codec_single_token_value(index: u8) -> u8[:], bool {
     if index == 7 { return "receipt", true; }
     if index == 8 { return "id", true; }
     if index == 9 { return "notification", true; }
+    if index == 10 { return "disappearing_mode", true; }
     if index == 11 { return "status", true; }
     if index == 12 { return "jid", true; }
     if index == 13 { return "broadcast", true; }
     if index == 14 { return "user", true; }
     if index == 15 { return "devices", true; }
+    if index == 16 { return "device_hash", true; }
     if index == 17 { return "to", true; }
+    if index == 18 { return "offline", true; }
     if index == 19 { return "message", true; }
     if index == 20 { return "result", true; }
+    if index == 21 { return "class", true; }
     if index == 22 { return "xmlns", true; }
+    if index == 23 { return "duration", true; }
     if index == 24 { return "notify", true; }
     if index == 25 { return "iq", true; }
     if index == 26 { return "t", true; }
     if index == 27 { return "ack", true; }
     if index == 28 { return "g.us", true; }
     if index == 29 { return "enc", true; }
+    if index == 30 { return "urn:xmpp:whatsapp:push", true; }
     if index == 31 { return "presence", true; }
+    if index == 32 { return "config_value", true; }
+    if index == 33 { return "picture", true; }
+    if index == 34 { return "verified_name", true; }
+    if index == 35 { return "config_code", true; }
+    if index == 36 { return "key-index-list", true; }
+    if index == 37 { return "contact", true; }
+    if index == 38 { return "mediatype", true; }
+    if index == 39 { return "routing_info", true; }
+    if index == 40 { return "edge_routing", true; }
     if index == 41 { return "get", true; }
     if index == 42 { return "read", true; }
+    if index == 43 { return "urn:xmpp:ping", true; }
+    if index == 44 { return "fallback_hostname", true; }
+    if index == 45 { return "0", true; }
     if index == 46 { return "chatstate", true; }
+    if index == 47 { return "business_hours_config", true; }
+    if index == 48 { return "unavailable", true; }
+    if index == 49 { return "download_buckets", true; }
+    if index == 50 { return "skmsg", true; }
+    if index == 51 { return "verified_level", true; }
     if index == 52 { return "composing", true; }
     if index == 53 { return "handshake", true; }
+    if index == 54 { return "device-list", true; }
+    if index == 55 { return "media", true; }
+    if index == 56 { return "text", true; }
+    if index == 57 { return "fallback_ip4", true; }
+    if index == 58 { return "media_conn", true; }
     if index == 59 { return "device", true; }
+    if index == 60 { return "creation", true; }
+    if index == 61 { return "location", true; }
+    if index == 62 { return "config", true; }
     if index == 63 { return "item", true; }
+    if index == 64 { return "fallback_ip6", true; }
+    if index == 65 { return "count", true; }
+    if index == 66 { return "w:profile:picture", true; }
     if index == 67 { return "image", true; }
+    if index == 68 { return "business", true; }
+    if index == 69 { return "2", true; }
+    if index == 70 { return "hostname", true; }
+    if index == 71 { return "call-creator", true; }
+    if index == 72 { return "display_name", true; }
+    if index == 73 { return "relaylatency", true; }
+    if index == 74 { return "platform", true; }
+    if index == 75 { return "abprops", true; }
     if index == 76 { return "success", true; }
     if index == 77 { return "msg", true; }
+    if index == 78 { return "offline_preview", true; }
+    if index == 79 { return "prop", true; }
+    if index == 80 { return "key-index", true; }
+    if index == 81 { return "v", true; }
+    if index == 82 { return "day_of_week", true; }
+    if index == 83 { return "pkmsg", true; }
     if index == 84 { return "version", true; }
+    if index == 85 { return "1", true; }
     if index == 86 { return "ping", true; }
+    if index == 87 { return "w:p", true; }
     if index == 88 { return "download", true; }
     if index == 89 { return "video", true; }
     if index == 90 { return "set", true; }
+    if index == 91 { return "specific_hours", true; }
+    if index == 92 { return "props", true; }
+    if index == 93 { return "primary", true; }
+    if index == 94 { return "unknown", true; }
     if index == 95 { return "hash", true; }
+    if index == 96 { return "commerce_experience", true; }
+    if index == 97 { return "last", true; }
+    if index == 98 { return "subscribe", true; }
+    if index == 99 { return "max_buckets", true; }
     if index == 100 { return "call", true; }
     if index == 101 { return "profile", true; }
+    if index == 102 { return "member_since_text", true; }
+    if index == 103 { return "close_time", true; }
+    if index == 104 { return "call-id", true; }
+    if index == 105 { return "sticker", true; }
+    if index == 106 { return "mode", true; }
     if index == 107 { return "participants", true; }
     if index == 108 { return "value", true; }
     if index == 109 { return "query", true; }
+    if index == 110 { return "profile_options", true; }
+    if index == 111 { return "open_time", true; }
     if index == 112 { return "code", true; }
     if index == 113 { return "list", true; }
     if index == 114 { return "host", true; }
+    if index == 115 { return "ts", true; }
     if index == 116 { return "contacts", true; }
     if index == 117 { return "upload", true; }
     if index == 118 { return "lid", true; }
+    if index == 119 { return "preview", true; }
     if index == 120 { return "update", true; }
+    if index == 121 { return "usync", true; }
+    if index == 122 { return "w:stats", true; }
     if index == 123 { return "delivery", true; }
+    if index == 124 { return "auth_ttl", true; }
     if index == 125 { return "context", true; }
+    if index == 126 { return "fail", true; }
+    if index == 127 { return "cart_enabled", true; }
+    if index == 128 { return "appdata", true; }
+    if index == 129 { return "category", true; }
+    if index == 130 { return "atn", true; }
+    if index == 131 { return "direct_connection", true; }
+    if index == 132 { return "decrypt-fail", true; }
+    if index == 133 { return "relay_id", true; }
+    if index == 134 { return "mmg-fallback.whatsapp.net", true; }
     if index == 135 { return "target", true; }
     if index == 136 { return "available", true; }
     if index == 137 { return "name", true; }
+    if index == 138 { return "last_id", true; }
+    if index == 139 { return "mmg.whatsapp.net", true; }
+    if index == 140 { return "categories", true; }
+    if index == 141 { return "401", true; }
+    if index == 142 { return "is_new", true; }
+    if index == 143 { return "index", true; }
+    if index == 144 { return "tctoken", true; }
+    if index == 145 { return "ip4", true; }
+    if index == 146 { return "token_id", true; }
+    if index == 147 { return "latency", true; }
     if index == 148 { return "recipient", true; }
     if index == 149 { return "edit", true; }
+    if index == 150 { return "ip6", true; }
     if index == 151 { return "add", true; }
+    if index == 152 { return "thumbnail-document", true; }
+    if index == 153 { return "26", true; }
+    if index == 154 { return "paused", true; }
+    if index == 155 { return "true", true; }
+    if index == 156 { return "identity", true; }
+    if index == 157 { return "stream:error", true; }
+    if index == 158 { return "key", true; }
+    if index == 159 { return "sidelist", true; }
+    if index == 160 { return "background", true; }
+    if index == 161 { return "audio", true; }
+    if index == 162 { return "3", true; }
+    if index == 163 { return "thumbnail-image", true; }
+    if index == 164 { return "biz-cover-photo", true; }
+    if index == 165 { return "cat", true; }
+    if index == 166 { return "gcm", true; }
+    if index == 167 { return "thumbnail-video", true; }
     if index == 168 { return "error", true; }
     if index == 169 { return "auth", true; }
+    if index == 170 { return "deny", true; }
+    if index == 171 { return "serial", true; }
+    if index == 172 { return "in", true; }
     if index == 173 { return "registration", true; }
+    if index == 174 { return "thumbnail-link", true; }
     if index == 175 { return "remove", true; }
+    if index == 176 { return "00", true; }
+    if index == 177 { return "gif", true; }
+    if index == 178 { return "thumbnail-gif", true; }
     if index == 179 { return "tag", true; }
+    if index == 180 { return "capability", true; }
+    if index == 181 { return "multicast", true; }
+    if index == 182 { return "item-not-found", true; }
     if index == 183 { return "description", true; }
+    if index == 184 { return "business_hours", true; }
+    if index == 185 { return "config_expo_key", true; }
+    if index == 186 { return "md-app-state", true; }
     if index == 187 { return "expiration", true; }
+    if index == 188 { return "fallback", true; }
     if index == 189 { return "ttl", true; }
+    if index == 190 { return "300", true; }
+    if index == 191 { return "md-msg-hist", true; }
+    if index == 192 { return "device_orientation", true; }
     if index == 193 { return "out", true; }
+    if index == 194 { return "w:m", true; }
+    if index == 195 { return "open_24h", true; }
+    if index == 196 { return "side_list", true; }
     if index == 197 { return "token", true; }
+    if index == 198 { return "inactive", true; }
+    if index == 199 { return "01", true; }
     if index == 200 { return "document", true; }
+    if index == 201 { return "te2", true; }
     if index == 202 { return "played", true; }
     if index == 203 { return "encrypt", true; }
     if index == 204 { return "msgr", true; }
+    if index == 205 { return "hide", true; }
+    if index == 206 { return "direct_path", true; }
+    if index == 207 { return "12", true; }
     if index == 208 { return "state", true; }
+    if index == 209 { return "not-authorized", true; }
     if index == 210 { return "url", true; }
+    if index == 211 { return "terminate", true; }
     if index == 212 { return "signature", true; }
+    if index == 213 { return "status-revoke-delay", true; }
+    if index == 214 { return "02", true; }
+    if index == 215 { return "te", true; }
+    if index == 216 { return "linked_accounts", true; }
+    if index == 217 { return "trusted_contact", true; }
+    if index == 218 { return "timezone", true; }
+    if index == 219 { return "ptt", true; }
+    if index == 220 { return "kyc-id", true; }
+    if index == 221 { return "privacy_token", true; }
+    if index == 222 { return "readreceipts", true; }
+    if index == 223 { return "appointment_only", true; }
+    if index == 224 { return "address", true; }
+    if index == 225 { return "expected_ts", true; }
     if index == 226 { return "privacy", true; }
+    if index == 227 { return "7", true; }
     if index == 228 { return "android", true; }
     if index == 229 { return "interactive", true; }
+    if index == 230 { return "device-identity", true; }
     if index == 231 { return "enabled", true; }
+    if index == 232 { return "attribute_padding", true; }
+    if index == 233 { return "1080", true; }
+    if index == 234 { return "03", true; }
+    if index == 235 { return "screen_height", true; }
     return "", false;
 }
