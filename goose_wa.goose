@@ -1,3 +1,4 @@
+import .config;
 import .client.client;
 import .client.connect;
 import .client.events;

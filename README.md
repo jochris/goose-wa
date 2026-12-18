@@ -67,6 +67,7 @@ upload/download (image, sticker, audio, document, and video).
 | Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
 | High-level `WaClient` facade: connect, pairing, send, media, group, presence/typing, event receive | Implemented, unit-tested and live-verified (connect, presence, joined groups) |
 | Typed data model: chat, media, group participant/role, presence, receipt, and event kinds with name/parse helpers | Implemented, unit-tested |
+| Library config and version: `config.goose` defaults (identity/store paths, host, timeouts, prekey counts, client flags), normalize/validate helpers | Implemented, unit-tested |
 | Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -586,6 +587,30 @@ on the `NoiseSession` for connection-level failures. This section lists
 the intended public surface; lower-level helpers exist in the same
 namespace but may change without notice.
 
+### Config and version (`config.goose`)
+
+Internal library defaults live in one root file so version, file
+paths, host, timeouts, and prekey counts are defined once instead of
+being scattered as literals. `default_config()` returns a `Config`
+with every default filled; `config_normalize(config)` repairs empty
+or non-positive fields back to the defaults, and
+`config_is_valid(config)` checks a config without modifying it. The
+client facade already uses these defaults for its identity and signal
+store paths.
+
+| Function / type | Notes |
+| --- | --- |
+| `GOOSE_WA_NAME`, `GOOSE_WA_VERSION`, `GOOSE_WA_VERSION_MAJOR/MINOR/PATCH`, `library_name()`, `library_version()` | Library identity and version (`0.2.0-dev`) |
+| `DEFAULT_IDENTITY_PATH`, `DEFAULT_STORE_SUFFIX`, `DEFAULT_HOST`, `DEFAULT_WS_PATH`, `DEFAULT_PROXY_ENV` | Default file paths, WhatsApp host, WebSocket path, proxy environment variable |
+| `DEFAULT_PAIRING_TIMEOUT_MS`, `DEFAULT_QR_REFRESH_MS`, `DEFAULT_REQUEST_TIMEOUT_MS`, `DEFAULT_PREKEY_WANTED`, `DEFAULT_PREKEY_MIN` | Default timeouts and prekey counts |
+| `Config { identity_path, store_suffix, host, ws_path, proxy_env, pairing_timeout_ms, qr_refresh_ms, request_timeout_ms, prekey_wanted, prekey_min, auto_reconnect, auto_read_receipt, auto_composing_presence }` | Library configuration with defaults |
+| `default_config() -> Config`, `config_with_identity_path(path) -> Config` | Constructors; empty path falls back to the default identity file |
+| `config_normalize(config) -> Config`, `config_is_valid(config) -> bool` | Repair empty/non-positive fields; validate without modifying |
+| `config_store_path(config) -> u8[>..]`, `config_client_options(config) -> ClientOptions` | Signal store path (`<identity>.signal.bin`); bridge to facade options |
+
+Implementation: `default_config` at `config.goose` line 44,
+`config_normalize` at line 56, `config_is_valid` at line 94.
+
 ### Client facade (`client/`)
 
 `WaClient` owns the identity and signal store files and drives the
@@ -864,6 +889,7 @@ Lower-level building blocks, exposed for tests and advanced use:
 ```text
 goose-wa/
 ├── goose_wa.goose          Package entry point; imports every module
+├── config.goose            Library version and internal config defaults
 ├── client/                 WaClient facade: connect, pairing, send, media, group, presence, receive, store
 │   ├── client.goose, connect.goose, events.goose, pairing.goose
 │   └── send.goose, media.goose, group.goose, presence.goose, receive.goose, store.goose
@@ -969,7 +995,9 @@ and store persistence (`lid_pn_test`), and QR payload/ref rotation,
 pairing node handling, logout node, store session/prekey/sender-key/
 LID management, and backup round trip with tamper rejection
 (`pairing_store_test`), and chat/media/group/presence/receipt/event
-type kinds and helpers (`types_test`), all under `test/`.
+type kinds and helpers (`types_test`), and library version, config
+defaults, normalize/validate, and store-path helpers (`config_test`),
+all under `test/`.
 Example: `goose run test/codec_test.goose` (codec implementation:
 `codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155)
 

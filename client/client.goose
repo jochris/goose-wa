@@ -76,11 +76,10 @@ fn new_wa_client_with_options(identity_path: u8[:],
     if identity_path.len > 0 {
         client.identity_path = identity_path;
     } else {
-        client.identity_path = "goose-wa-device.bin";
+        client.identity_path = DEFAULT_IDENTITY_PATH;
     }
-    var store_path: u8[>..] = [];
-    store_path.append(client.identity_path);
-    store_path.append(".signal.bin");
+    var store_path = config_store_path(
+        config_with_identity_path(client.identity_path));
     client.store_path = store_path;
     var device, device_ok =
         load_or_create_device_identity(client.identity_path);
