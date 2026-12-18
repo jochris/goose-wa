@@ -2,16 +2,6 @@ import goose_wa from "../";
 import os;
 import std;
 
-// Log in with the stored identity, optionally list joined groups or
-// send one text message to a group, then listen for incoming
-// messages. Direct messages and group messages are decrypted and
-// receipted, sender-key distributions are stored, privacy tokens are
-// stored, and pings are answered while waiting.
-//
-// Usage: goose run examples/group.goose -- [identity-file]
-//        [wait-seconds] [--list] [--send <group-jid>]
-// With neither flag it only listens. --send sends exactly one test
-// message to the given group, which the account must be a member of.
 
 fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     var out: u8[>..] = [];
@@ -38,9 +28,6 @@ fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     return out;
 }
 
-// Last group message sent by this program, for retry receipts.
-// Persisted next to the identity file so a retry receipt that
-// arrives after a restart can still be answered.
 var last_group_jid: u8[..128] = "";
 var last_group_msg_id: u8[..128] = "";
 var last_group_text: u8[..512] = "";
@@ -218,8 +205,6 @@ fn listen(transport: goose_wa::Transport&,
     }
 }
 
-// Drain nodes queued while waiting for IQ results, decrypting any
-// messages among them.
 fn drain_pending(transport: goose_wa::Transport&,
                  session: goose_wa::NoiseSession&,
                  pending: goose_wa::PendingNodes&,
@@ -234,10 +219,6 @@ fn drain_pending(transport: goose_wa::Transport&,
     }
 }
 
-// Handle stanzas until the server signals the offline queue is
-// drained (ib/offline) or the deadline passes. Sending before that
-// competes with a flood of offline stanzas and can starve IQ
-// responses and message acks.
 fn drain_offline(transport: goose_wa::Transport&,
                  session: goose_wa::NoiseSession&,
                  pending: goose_wa::PendingNodes&,

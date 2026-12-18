@@ -1,10 +1,5 @@
 namespace goose_wa;
 
-// Signal session state and the X3DH / double-ratchet key agreement,
-// following libsignal's session builder and ratchet (version 3). One
-// session per Signal address (user[_agent] + device). Sessions keep up
-// to eight receiver chains and 64 skipped message keys, which covers
-// out-of-order delivery for text messages without a full record archive.
 
 struct ReceiverChain {
     ratchet_pub: u8[32],
@@ -43,7 +38,6 @@ struct SignalSession {
     unack_base_pub:          u8[32],
 }
 
-// A prekey bundle fetched from the server for one device.
 struct PreKeyBundle {
     registration_id:    u32,
     device_id:          u32,
@@ -125,7 +119,6 @@ fn signal_session_index(store: SignalStore&, address: u8[:], device: u16)
     return -1;
 }
 
-// Index of the session for a device JID, creating an empty one if needed.
 fn signal_session_for_jid(store: SignalStore&, jid: JID) -> i64 {
     let address = signal_address_user(jid);
     let index = signal_session_index(store, address, jid.device);
@@ -154,7 +147,6 @@ fn signal_add_receiver_chain(session: SignalSession&, ratchet_pub: u8[:],
     }
     var slot = session.receiver_chain_count;
     if slot >= 8 {
-        // Evict the oldest chain.
         for i in 7 {
             session.receiver_chains[i] = session.receiver_chains[i + 1];
         }
@@ -181,7 +173,6 @@ fn signal_receiver_chain_index(session: SignalSession&, ratchet_pub: u8[:])
     return -1;
 }
 
-// HKDF output split into the next root key and a chain key.
 fn signal_ratchet_chain(root_key: u8[:], shared_secret: u8[:])
     -> u8[32], u8[32], bool {
     var new_root: u8[32]  = [0; 32];
@@ -221,10 +212,6 @@ fn signal_append_dh(master: u8[>..]&, priv: u8[:], pub: u8[:]) -> bool {
     return true;
 }
 
-// Build a sender session from a fetched prekey bundle (X3DH as the
-// initiator), replacing any previous session for the address. The
-// session stays in the unacknowledged-prekey state, so encrypted
-// messages are wrapped as pkmsg until a reply decrypts successfully.
 fn signal_process_bundle(store: SignalStore&, device: DeviceIdentity,
                          jid: JID, bundle: PreKeyBundle) -> bool {
     var signed_message: u8[>..] = [];
@@ -278,10 +265,6 @@ fn signal_process_bundle(store: SignalStore&, device: DeviceIdentity,
     return true;
 }
 
-// Build a receiver session from an incoming prekey message (X3DH as the
-// responder). Returns the one-time prekey id that was consumed, or -1
-// when the message carried none. The caller removes it from the store
-// after the bundled message decrypts.
 fn signal_process_prekey_message(store: SignalStore&,
                                  device: DeviceIdentity, jid: JID,
                                  sender_identity_pub: u8[:],
@@ -343,9 +326,6 @@ fn signal_remove_prekey(store: SignalStore&, prekey_id: u32) {
     store.prekeys = copy(kept);
 }
 
-// Generate one-time prekeys until at least count unuploaded ones exist,
-// the way whatsmeow's GetOrGenPreKeys tops up a batch. Returns how many
-// unuploaded prekeys are ready.
 fn signal_generate_prekeys(store: SignalStore&, count: i64) -> i64, bool {
     var ready: i64 = 0;
     for prekey in store.prekeys {

@@ -2,18 +2,6 @@ import os;
 
 namespace goose_wa;
 
-// Persistent device identity: noise key, identity key, signed prekey and
-// registration id, generated once and stored in a flat binary file with
-// owner-only permissions handled by the caller directory. Layout v2:
-//   magic "GWID" | version u8 | registration_id u32be | signed_prekey_id u32be
-//   noise_priv 32 | identity_priv 32 | signed_prekey_priv 32
-//   adv_secret 32 | jid_user_len u8 | jid_user | device u16be
-//   lid_user_len u8 | lid_user | account_identity_len u16be | account_identity
-// Version 1 files end after the device id; they load with an empty LID and
-// account identity, which later logins and pair-success fill in. The account
-// identity is the ADVSignedDeviceIdentity protobuf from pair-success (with
-// our device signature), sent as the device-identity node on pkmsg stanzas.
-// Public keys are derived on load, never stored.
 
 struct DeviceIdentity {
     noise:             KeyPair,
@@ -100,7 +88,6 @@ fn device_identity_bytes(device: DeviceIdentity) -> u8[>..] {
 
 fn device_identity_from_bytes(data: const u8[:]) -> DeviceIdentity, bool {
     var device = empty_device_identity();
-    // 4 magic + 1 version + 4 + 4 + 32*4 + 1 length + 2 device
     if data.len < 144 { return device, false; }
     if data[..4] != "GWID" || (data[4] != 1 && data[4] != 2) {
         return device, false;
@@ -165,8 +152,6 @@ fn load_device_identity(path: u8[:]) -> DeviceIdentity, bool {
     return device_identity_from_bytes(data);
 }
 
-// Load the identity at path, generating and persisting a fresh one when
-// the file does not exist yet.
 fn load_or_create_device_identity(path: u8[:]) -> DeviceIdentity, bool {
     let existing, found = load_device_identity(path);
     if found { return existing, true; }

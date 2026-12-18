@@ -17,13 +17,11 @@ fn hex_bytes(text: u8[:]) -> u8[>..] {
 }
 
 fn main() {
-    // SHA-256("abc"), FIPS 180-4 example.
     let digest, digest_ok = goose_wa::sha256("abc");
     assert(digest_ok);
     assert(digest == hex_bytes(
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
 
-    // X25519 RFC 7748 test vector.
     let alice_priv = hex_bytes(
         "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
     let alice_pub = hex_bytes(
@@ -38,7 +36,6 @@ fn main() {
     assert(shared == hex_bytes(
         "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"));
 
-    // HKDF-SHA256 RFC 5869 test case 1.
     var ikm: u8[>..] = [];
     for i in 22 { ikm.push(11); }
     let salt = hex_bytes("000102030405060708090a0b0c");
@@ -48,7 +45,6 @@ fn main() {
     assert(okm == hex_bytes(
         "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"));
 
-    // AES-256-GCM round trip with AAD, and tamper rejection.
     var key: u8[>..] = [];
     for i in 32 { key.push(i as! u8); }
     var nonce: u8[>..] = [];
@@ -67,7 +63,6 @@ fn main() {
     let _, tamper_ok = goose_wa::aes_gcm_decrypt(key, nonce, tampered, "aad");
     assert(!tamper_ok);
 
-    // AES-256-CTR round trip.
     var iv: u8[>..] = [];
     for i in 16 { iv.push((i + 7) as! u8); }
     let ctr, ctr_ok = goose_wa::aes_ctr_xor(key, iv, "pairing-code-wrap");
@@ -76,14 +71,12 @@ fn main() {
     assert(ctr_back_ok);
     assert(ctr_back == "pairing-code-wrap");
 
-    // PBKDF2-HMAC-SHA256, 1 iteration, RFC 7914 vector (first 32 bytes).
     let derived, derived_ok =
         goose_wa::pbkdf2_sha256("passwd", "salt", 1);
     assert(derived_ok);
     assert(derived == hex_bytes(
         "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"));
 
-    // XEdDSA sign/verify round trip and wrong-key rejection.
     let identity, identity_ok = goose_wa::new_key_pair();
     assert(identity_ok);
     let signature, signature_ok =
@@ -95,8 +88,6 @@ fn main() {
     assert(other_ok);
     assert(!goose_wa::xeddsa_verify(other.pub, "signed prekey", signature));
 
-    // AES-256-CBC, NIST SP 800-38A F.2.5 first block (PKCS#7 padding
-    // appends a full block after the 16-byte plaintext).
     let cbc_key = hex_bytes(
         "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4");
     let cbc_iv = hex_bytes("000102030405060708090a0b0c0d0e0f");
@@ -119,7 +110,6 @@ fn main() {
         goose_wa::aes_cbc_decrypt(cbc_key, cbc_iv, cbc_tampered);
     assert(!cbc_tamper_ok);
 
-    // MD5 of the WhatsApp web version string shape.
     let hash, hash_ok = goose_wa::md5("2.3000.1050728964");
     assert(hash_ok);
     assert(hash.len == 16);

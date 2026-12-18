@@ -3,10 +3,6 @@ import std;
 
 namespace goose_wa;
 
-// Sending a one-to-one text message: resolve the recipient LID, list
-// recipient and own devices, fetch prekey bundles for devices without
-// a session, encrypt per device, and wait for the server ack. This
-// mirrors whatsmeow's SendMessage/sendDM for the text case.
 
 struct SendTextResult {
     id:           u8[..128],
@@ -58,8 +54,6 @@ fn wait_for_message_ack(transport: Transport&, session: NoiseSession&,
     }
 }
 
-// Tell the server we trust this chat, so the other side gets a privacy
-// token for us. Best effort, like whatsmeow's post-send issuance.
 fn issue_privacy_token(transport: Transport&, session: NoiseSession&,
                        pending: PendingNodes&, ids: RequestIds&,
                        chat: JID) -> bool {
@@ -93,9 +87,6 @@ fn device_list_contains(devices: JID[:], wanted: JID) -> bool {
     return false;
 }
 
-// Encrypt for every device that has (or just got) a session and append
-// participant nodes. Returns participants added and pkmsg count, or
-// -1 when the recipient primary device could not be encrypted for.
 fn encrypt_for_devices(tree: BinaryNodeTree&, participants_node: i64,
                        device: DeviceIdentity, store: SignalStore&,
                        devices: JID[:], plaintext: u8[:],
@@ -125,9 +116,6 @@ fn encrypt_for_devices(tree: BinaryNodeTree&, participants_node: i64,
     return added, pkmsg_count, primary_ok && added > 0;
 }
 
-// Send one text message to a phone number. store_path, when non-empty,
-// is where the Signal store is saved before the stanza goes out, so
-// session counters survive a crash. Exactly one message stanza is sent.
 fn send_text_message(transport: Transport&, session: NoiseSession&,
                      pending: PendingNodes&, ids: RequestIds&,
                      device: DeviceIdentity, store: SignalStore&,
@@ -142,7 +130,6 @@ fn send_text_message(transport: Transport&, session: NoiseSession&,
         return result, false;
     }
     let recipient_pn = new_user_jid(recipient_phone);
-    // Resolve the recipient LID first, like whatsmeow's send path.
     var chat = recipient_pn;
     let info_users, info_ok = usync_users(
         transport, session, pending, ids, [recipient_pn], true, store);
@@ -157,7 +144,6 @@ fn send_text_message(transport: Transport&, session: NoiseSession&,
     if device.lid_user.len > 0 && result.chat_is_lid {
         own_chat = new_jid(device.lid_user, SERVER_HIDDEN);
     }
-    // Device lists for the recipient and for our own account.
     let device_users, devices_ok = usync_users(
         transport, session, pending, ids, [chat, own_chat], false, store);
     if !devices_ok {
@@ -183,7 +169,6 @@ fn send_text_message(transport: Transport&, session: NoiseSession&,
             if !is_self { own_devices.push(own_device); }
         }
     }
-    // Fetch bundles only for devices without an established session.
     var need_bundles: JID[>..] = [];
     for device_jid in recipient_devices {
         if !signal_has_session(store, device_jid) {

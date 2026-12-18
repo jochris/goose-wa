@@ -2,9 +2,6 @@ import os;
 
 namespace goose_wa;
 
-// Phone-number pairing (link code), following whatsmeow's pair-code.go:
-// companion_hello IQ, then a notification carrying the primary device's
-// wrapped ephemeral key, answered with companion_finish.
 
 root struct PairingState {
     ephemeral:    KeyPair = KeyPair { priv: [0; 32], pub: [0; 32] },
@@ -45,8 +42,6 @@ fn iq_node(id: u8[:], xmlns: u8[:], query_type: u8[:],
     return root;
 }
 
-// Acknowledge a pair-device IQ the way whatsmeow does: an empty iq
-// result carrying the request id back to the server.
 fn ack_pair_device(transport: Transport&, session: NoiseSession&,
                    tree: BinaryNodeTree&) -> bool {
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -69,8 +64,6 @@ fn send_node(transport: Transport&, session: NoiseSession&, tree: BinaryNodeTree
     return noise_send(transport, session, framed);
 }
 
-// Receive and decode one binary node. The first byte is a flags byte
-// (bit 1 = compressed, not expected from the server here).
 fn receive_node(transport: Transport&, session: NoiseSession&, tree: BinaryNodeTree&) -> bool {
     let frame, frame_ok = noise_receive(transport, session);
     if !frame_ok { return false; }
@@ -87,8 +80,6 @@ fn receive_node(transport: Transport&, session: NoiseSession&, tree: BinaryNodeT
     return true;
 }
 
-// Ask the server for a pairing code for phone (international format,
-// digits only). Returns the formatted XXXX-XXXX code.
 fn pair_phone(transport: Transport&, session: NoiseSession&, device: DeviceIdentity,
               pairing: PairingState&, phone: u8[:],
               show_push_notification: bool, display_name: u8[:])
@@ -148,8 +139,6 @@ fn pair_phone(transport: Transport&, session: NoiseSession&, device: DeviceIdent
         noise_set_error(session, "failed to send companion_hello");
         return [], false;
     }
-    // Read nodes until the IQ result for our request arrives; pair-device
-    // and other notifications may come first.
     for attempt in 32 {
         var response = BinaryNodeTree {};
         if !receive_node(transport, session, response) { return [], false; }
@@ -188,8 +177,6 @@ fn pair_phone(transport: Transport&, session: NoiseSession&, device: DeviceIdent
     return [], false;
 }
 
-// Handle the code-pair notification: unwrap the primary ephemeral key,
-// send the wrapped key bundle, and derive the adv secret.
 fn handle_code_pair_notification(transport: Transport&, session: NoiseSession&,
                                  device:  DeviceIdentity&,
                                  pairing: PairingState&,
@@ -271,7 +258,6 @@ fn handle_code_pair_notification(transport: Transport&, session: NoiseSession&,
     return send_node(transport, session, out_tree);
 }
 
-// Send a pair error IQ, following whatsmeow's sendPairError.
 fn send_pair_error(transport: Transport&, session: NoiseSession&,
                    id: u8[:], code: u8[:], text: u8[:]) -> bool {
     var tree = BinaryNodeTree {};
@@ -286,13 +272,6 @@ fn send_pair_error(transport: Transport&, session: NoiseSession&,
     return send_node(transport, session, tree);
 }
 
-// Handle pair-success, following whatsmeow's handlePair: verify the
-// device-identity HMAC against the adv secret and the account
-// signature, sign it with our identity key, store the assigned JID
-// and device id on the device, and confirm with pair-device-sign.
-// Without this confirmation the phone stays on its loading screen
-// and the server never finishes linking. The caller persists the
-// device and reconnects; the server then expects a login payload.
 fn handle_pair_success(transport: Transport&, session: NoiseSession&,
                        device: DeviceIdentity&,
                        tree: BinaryNodeTree&) -> bool {
@@ -306,7 +285,6 @@ fn handle_pair_success(transport: Transport&, session: NoiseSession&,
     let jid_user, jid_server, jid_device, jid_ok =
         node_jid_attribute(tree, device_node, "jid");
     if !container_ok || !jid_ok || jid_user.len == 0 { return false; }
-    // ADVSignedDeviceIdentityHMAC: details=1, HMAC=2, accountType=3.
     let details_start, details_len, details_ok =
         proto_find_bytes(container, 1);
     let hmac_start, hmac_len, hmac_ok = proto_find_bytes(container, 2);
@@ -320,7 +298,6 @@ fn handle_pair_success(transport: Transport&, session: NoiseSession&,
     let account_type, account_type_ok = proto_find_varint(container, 3);
     var hmac_input: u8[>..] = [];
     if account_type_ok && account_type == 1 {
-        // ADVEncryptionType_HOSTED prefix.
         hmac_input.push(6);
         hmac_input.push(5);
     }
@@ -333,8 +310,6 @@ fn handle_pair_success(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, "pair-success HMAC mismatch");
         return false;
     }
-    // ADVSignedDeviceIdentity: details=1, accountSignatureKey=2,
-    // accountSignature=3, deviceSignature=4.
     let inner_start, inner_len, inner_ok =
         proto_find_bytes(signed_identity, 1);
     let account_key_start, account_key_len, account_key_ok =
@@ -350,8 +325,6 @@ fn handle_pair_success(transport: Transport&, session: NoiseSession&,
     let inner = signed_identity[inner_start..inner_start + inner_len];
     let account_key =
         signed_identity[account_key_start..account_key_start + 32];
-    // ADVDeviceIdentity: rawID=1, timestamp=2, keyIndex=3,
-    // accountType=4, deviceType=5. Hosted is 1.
     let key_index, key_index_ok = proto_find_varint(inner, 3);
     let device_type, device_type_ok = proto_find_varint(inner, 5);
     let hosted = device_type_ok && device_type == 1;
@@ -377,17 +350,12 @@ fn handle_pair_success(transport: Transport&, session: NoiseSession&,
     let device_sig, device_sig_ok =
         xeddsa_sign(device.identity.priv, device_message);
     if !device_sig_ok { return false; }
-    // Self-signed identity: same details and account signature, our
-    // device signature, account signature key dropped.
     var self_signed: u8[>..] = [];
     proto_field_bytes(self_signed, 1, inner);
     proto_field_bytes(
         self_signed, 3,
         signed_identity[account_sig_start..account_sig_start + 64]);
     proto_field_bytes(self_signed, 4, device_sig);
-    // The stored account identity keeps the account signature key, the
-    // way whatsmeow stores Store.Account for device-identity nodes on
-    // prekey message stanzas.
     var account_identity: u8[>..] = [];
     proto_field_bytes(account_identity, 1, inner);
     proto_field_bytes(account_identity, 2, account_key);

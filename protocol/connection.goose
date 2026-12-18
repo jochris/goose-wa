@@ -1,9 +1,5 @@
 namespace goose_wa;
 
-// Post-connect connection handling, following whatsmeow's
-// connectionevents.go: answer server pings, tell the server this
-// device is active after login, and recognise the stream errors that
-// mean "reconnect now" (515) versus a dead session (401).
 
 fn answer_ping(transport: Transport&, session: NoiseSession&,
                tree: BinaryNodeTree&) -> bool {
@@ -23,8 +19,6 @@ fn is_ping(tree: BinaryNodeTree&) -> bool {
     return xmlns_ok && xmlns == "urn:xmpp:ping";
 }
 
-// SetPassive(false) in whatsmeow: iq set xmlns=passive with an
-// <active/> child. Sent once after login success.
 fn send_active(transport: Transport&, session: NoiseSession&,
                id: u8[:]) -> bool {
     var tree = BinaryNodeTree {};

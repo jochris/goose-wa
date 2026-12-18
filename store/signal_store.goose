@@ -2,28 +2,6 @@ import os;
 
 namespace goose_wa;
 
-// Persistent Signal store: sessions, one-time prekeys, privacy
-// tokens, and group sender keys in a flat binary file next to the
-// device identity. Version 1 files (no sender-key section) still
-// load; saving always writes version 2. Layout:
-//   magic "GWSG" | version u8 | next_prekey_id u32be
-//   prekey_count u16be | { id u32be, uploaded u8, priv 32 }*
-//   token_count u16be | { user_len u8, user, server_len u8, server,
-//                         token_len u16be, token, timestamp i64be }*
-//   session_count u16be | { address_len u8, address, device u16be,
-//     root 32, sender_ratchet_priv 32, sender_chain 32,
-//     sender_counter u32be, previous_counter u32be,
-//     receiver_count u8, { ratchet_pub 32, chain 32, counter u32be }*,
-//     skipped_count u8, { ratchet_pub 32, counter u32be, material 80 }*,
-//     remote_identity 32, remote_registration u32be, flags u8,
-//     unack_prekey u32be, unack_signed_prekey u32be, unack_base 32,
-//     sender_base 32 }*
-//   sender_key_count u16be | { group_len u8, group,
-//     address_len u8, address, device u16be, state_count u8,
-//     { key_id u32be, iteration u32be, chain 32, signing_priv 32,
-//       signing_pub 32, flags u8, skipped_count u8,
-//       { iteration u32be, seed 32 }* }* }*        (version 2 only)
-// Public keys are derived from private keys on load.
 
 fn store_push_u16(out: u8[>..]&, value: i64) {
     out.push((value >> 8) as! u8);
@@ -317,8 +295,6 @@ fn load_signal_store(path: u8[:], store: SignalStore&) -> bool {
     return signal_store_from_bytes(data, store);
 }
 
-// Load the store at path when it exists; a missing file is a fresh
-// store, a corrupt one is an error the caller should surface.
 fn load_or_create_signal_store(path: u8[:], store: SignalStore&) -> bool {
     var data: u8[>..] = [];
     if !read_file(path, data) { return true; }

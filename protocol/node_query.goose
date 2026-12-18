@@ -1,6 +1,5 @@
 namespace goose_wa;
 
-// Read helpers over a decoded BinaryNodeTree, for IQ handling.
 
 fn node_tag(tree: BinaryNodeTree&, index: i64) -> u8[>..] {
     var out: u8[>..] = [];
@@ -54,7 +53,6 @@ fn node_attribute(tree: BinaryNodeTree&, index: i64, key: u8[:])
     return out, false;
 }
 
-// JID attribute components by key: user, server, device, found.
 fn node_jid_attribute(tree: BinaryNodeTree&, index: i64, key: u8[:])
     -> u8[>..], u8[>..], u16, bool {
     var user: u8[>..] = [];
@@ -96,7 +94,6 @@ fn node_children(tree: BinaryNodeTree&, parent: i64) -> i64[>..] {
     return out;
 }
 
-// Compact one-line rendering for logs: tag, attributes, child tags.
 fn node_describe(tree: BinaryNodeTree&, index: i64) -> u8[>..] {
     var out: u8[>..] = [];
     if index < 0 || index >= tree.nodes.len { return out; }

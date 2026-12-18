@@ -2,8 +2,6 @@ import std;
 
 namespace goose_wa;
 
-// USync queries for LID mapping and device lists, following whatsmeow's
-// GetUserInfo and GetUserDevices.
 
 struct UsyncUser {
     jid:          JID,
@@ -64,9 +62,6 @@ fn parse_usync_user(tree: BinaryNodeTree&, user_node: i64)
     return result, true;
 }
 
-// One USync round trip. want_info adds the GetUserInfo query shape
-// (business/status/picture/devices/lid, full/background); otherwise it
-// is the device-list query (devices only, query/message).
 fn usync_users(transport: Transport&, session: NoiseSession&,
                pending: PendingNodes&, ids: RequestIds&, jids: JID[:],
                want_info: bool, store: SignalStore&)

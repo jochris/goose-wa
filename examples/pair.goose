@@ -1,14 +1,6 @@
 import goose_wa from "../";
 import os;
 
-// Pair (when the identity has no JID yet) or log in with the stored
-// identity, reconnecting the way whatsmeow does: after pair-success
-// the confirmation is sent, the socket closes, and a fresh login
-// payload with the assigned device id authenticates. A 515 stream
-// error also reconnects. After login success an active IQ is sent
-// and incoming nodes (pings answered) are printed for a while.
-//
-// Usage: goose run examples/pair.goose -- [phone] [identity-file]
 fn main() {
     var phone: u8[>..] = [];
     if arg_count() > 1 { arg(1, phone); }

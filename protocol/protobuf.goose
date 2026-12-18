@@ -1,7 +1,5 @@
 namespace goose_wa;
 
-// Minimal protobuf wire encoding for the handshake and registration
-// payloads (WAWebProtobufsWa6, WACert, WACompanionReg schemas).
 
 fn proto_varint(out: u8[>..]&, value: u64) {
     var remaining = value;
@@ -88,7 +86,6 @@ fn proto_next_field(data: const u8[:], at: i64) -> ProtoField, i64, bool {
     return field, at, false;
 }
 
-// Find a length-delimited field, returning its byte range.
 fn proto_find_bytes(data: const u8[:], wanted: i64) -> i64, i64, bool {
     var cursor: i64 = 0;
     while cursor < data.len {

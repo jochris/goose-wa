@@ -1,8 +1,5 @@
 namespace goose_wa;
 
-// Binary nodes can arrive zlib-compressed (flag bit 1 in the first
-// frame byte), usually large history-sync notifications. Bound to
-// libz through an extern block, like the crypto seams.
 
 extern "z" {
     fn uncompress(dest: u8&, dest_len: u64&, src: const u8&,
@@ -23,7 +20,7 @@ fn zlib_inflate(data: u8[:]) -> u8[>..], bool {
             trimmed.append(out[..dest_len as i64]);
             return trimmed, true;
         }
-        if result != -5 { return [], false; } // Z_BUF_ERROR: grow.
+        if result != -5 { return [], false; }
         capacity *= 4;
     }
     return [], false;

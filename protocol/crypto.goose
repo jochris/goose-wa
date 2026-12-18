@@ -2,10 +2,6 @@ import os;
 
 namespace goose_wa;
 
-// Cryptographic primitives for the Noise handshake and pairing, bound to
-// libsodium and OpenSSL through extern blocks. Goose has no networking or
-// crypto in its standard library yet, so these are the native seams; every
-// protocol decision above them stays in Goose.
 
 extern "libsodium.so.23" {
     fn sodium_init() -> i32;
@@ -166,7 +162,6 @@ fn hmac_sha256(key: const u8[:], data: const u8[:]) -> u8[32], bool {
     return sha256(outer);
 }
 
-// HKDF-SHA256 with a 32-byte salt, as the Noise handshake uses it.
 fn hkdf_sha256(salt: const u8[:], ikm: const u8[:], info: const u8[:],
                out_len: i64) -> u8[>..], bool {
     var out: u8[>..] = [];
@@ -221,8 +216,6 @@ fn pbkdf2_sha256(password: const u8[:], salt: const u8[:],
     return out, ok == 1;
 }
 
-// AES-256-GCM. The tag is appended to the ciphertext on encrypt and read
-// from the end on decrypt, matching the Noise framing.
 fn aes_gcm_encrypt(key: const u8[:], nonce: const u8[:],
                    plaintext: const u8[:], aad: const u8[:])
     -> u8[>..], bool {
@@ -261,7 +254,6 @@ fn aes_gcm_encrypt(key: const u8[:], nonce: const u8[:],
     }
     var tag: u8[16] = [0; 16];
     if ok {
-        // EVP_CTRL_GCM_GET_TAG = 0x10
         ok = EVP_CIPHER_CTX_ctrl(ctx, 16, 16, tag[0]) == 1;
     }
     EVP_CIPHER_CTX_free(ctx);
@@ -308,7 +300,6 @@ fn aes_gcm_decrypt(key: const u8[:], nonce: const u8[:],
                                input[0], plain_len as! i32) == 1;
     }
     if ok {
-        // EVP_CTRL_GCM_SET_TAG = 0x11
         ok = EVP_CIPHER_CTX_ctrl(ctx, 17, 16, tag[0]) == 1;
     }
     var final_len: i32 = 0;
@@ -355,7 +346,6 @@ fn aes_ctr_xor(key: const u8[:], iv: const u8[:], data: const u8[:])
     return out, true;
 }
 
-// AES-256-CBC with PKCS#7 padding, as Signal message keys use it.
 fn aes_cbc_encrypt(key: const u8[:], iv: const u8[:],
                    plaintext: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
@@ -430,9 +420,6 @@ fn aes_cbc_decrypt(key: const u8[:], iv: const u8[:],
     return out, true;
 }
 
-// XEdDSA signing with a Curve25519 private key, as libsignal does it:
-// A = a*B on Edwards25519 with the clamped scalar, r from the diversifier
-// hash, S = r + H(R||A||M)*a (mod L), sign bit of A in the last byte.
 fn xeddsa_sign(priv: const u8[:], message: const u8[:]) -> u8[64], bool {
     var signature: u8[64] = [0; 64];
     if priv.len != 32 || !crypto_init() { return signature, false; }
@@ -480,8 +467,6 @@ fn xeddsa_sign(priv: const u8[:], message: const u8[:]) -> u8[64], bool {
     return signature, true;
 }
 
-// Convert a Montgomery u coordinate to the Edwards y coordinate,
-// y = (u - 1) / (u + 1) mod 2^255 - 19, through OpenSSL bignums.
 fn montgomery_to_edwards_y(u: const u8[:]) -> u8[32], bool {
     var out: u8[32] = [0; 32];
     if u.len != 32 { return out, false; }

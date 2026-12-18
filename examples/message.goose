@@ -2,15 +2,6 @@ import goose_wa from "../";
 import os;
 import std;
 
-// Log in with the stored identity, upload prekeys when the server is
-// running low, send exactly one text message, then wait for receipts
-// and a reply. Incoming messages are decrypted and receipted, privacy
-// tokens are stored, and pings are answered while waiting.
-//
-// Usage: goose run examples/message.goose -- [recipient] [identity-file]
-//        [wait-seconds] [--dry-run]
-// With --dry-run no message is sent; the recipient LID/device list and
-// prekey state are printed instead.
 
 fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     var out: u8[>..] = [];
@@ -37,8 +28,6 @@ fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     return out;
 }
 
-// Handle one node while waiting. Returns true when a decrypted reply
-// from the recipient arrived.
 fn handle_node(transport: goose_wa::Transport&,
                session: goose_wa::NoiseSession&,
                device: goose_wa::DeviceIdentity,
@@ -245,8 +234,6 @@ fn main() {
             }
             exit(1);
         }
-        // Post-login: prekey top-up, then active IQ and presence,
-        // in the same order whatsmeow does after login success.
         let server_count, count_ok = goose_wa::get_server_prekey_count(
             transport, session, pending, ids);
         if count_ok {

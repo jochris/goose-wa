@@ -2,12 +2,6 @@ import std;
 
 namespace goose_wa;
 
-// Receiving messages: decrypt pkmsg/msg enc nodes (one-to-one and
-// sender-key distribution), decrypt group skmsg enc nodes with the
-// sender key, send the delivery receipt, ack other stanzas, and
-// store privacy tokens from notifications. A group stanza carries
-// the distribution message first and the skmsg after it, so every
-// enc child is processed in order.
 
 struct IncomingText {
     id:         u8[..128],
@@ -31,7 +25,6 @@ fn copy_jid_attribute(out: BinaryNodeTree&, out_node: i64, key: u8[:],
         JID { user: user, device: device, server: server });
 }
 
-// Ack a stanza the way whatsmeow's sendAck does.
 fn send_stanza_ack(transport: Transport&, session: NoiseSession&,
                    tree: BinaryNodeTree&, error_code: i64) -> bool {
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -60,7 +53,6 @@ fn send_stanza_ack(transport: Transport&, session: NoiseSession&,
     return send_node(transport, session, ack);
 }
 
-// Delivery receipt for a decrypted message.
 fn send_delivery_receipt(transport: Transport&, session: NoiseSession&,
                          tree: BinaryNodeTree&, is_from_me: bool) -> bool {
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -83,7 +75,6 @@ fn send_delivery_receipt(transport: Transport&, session: NoiseSession&,
     return send_node(transport, session, receipt);
 }
 
-// One prekey node (<key> or <skey>) for a retry receipt key bundle.
 fn add_retry_prekey_node(tree: BinaryNodeTree&, parent: i64, tag: u8[:],
                          id: u32, pub: u8[:], signature: u8[:]) {
     let key_node = binary_node_add(tree, parent, tag);
@@ -97,12 +88,6 @@ fn add_retry_prekey_node(tree: BinaryNodeTree&, parent: i64, tag: u8[:],
     }
 }
 
-// Retry receipt for a message that could not be decrypted, the way
-// whatsmeow's sendRetryReceipt does it: the sender resends the
-// message, including a fresh sender-key distribution for group
-// messages and a new Signal session when we include our key bundle.
-// include_keys forces the bundle (used when a group message arrives
-// without a sender key we know).
 fn send_retry_receipt(transport: Transport&, session: NoiseSession&,
                       device:     DeviceIdentity, store: SignalStore&,
                       store_path: u8[:], tree: BinaryNodeTree&,
@@ -195,8 +180,6 @@ fn is_own_jid(device: DeviceIdentity, jid: JID) -> bool {
     return device.lid_user.len > 0 && jid.user == device.lid_user;
 }
 
-// Decrypt the first pkmsg/msg enc child. On failure the previous
-// session state is restored.
 fn decrypt_enc_node(store: SignalStore&, device: DeviceIdentity,
                     sender: JID, enc_type: u8[:], content: u8[:])
     -> u8[>..], bool {
@@ -255,8 +238,6 @@ fn decrypt_enc_node(store: SignalStore&, device: DeviceIdentity,
     return out, false;
 }
 
-// Handle one incoming <message> node: decrypt, receipt, and report.
-// Returns the parsed message and whether it was a message node at all.
 fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
                            device: DeviceIdentity, store: SignalStore&,
                            store_path: u8[:], tree: BinaryNodeTree&)
@@ -297,8 +278,6 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
     }
     incoming.chat = chat;
     incoming.sender = sender;
-    // Encryption identity: LID when the sender is addressed by phone
-    // number but a sender_lid / participant_lid alt is present.
     var encryption_sender = sender;
     if sender.server == SERVER_USER {
         var alt, alt_ok = jid_from_node(tree, 0, "sender_lid");
@@ -353,9 +332,6 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
         if !unpad_ok { continue; }
         any_decrypted = true;
         if enc_type.len <= 16 { incoming.enc_type = enc_type; }
-        // A sender-key distribution message rides inside the direct
-        // enc node of a group stanza; store it before the skmsg
-        // child that follows is decrypted.
         if incoming.is_group {
             let axolotl, _, distribution_ok =
                 wa_parse_sender_key_distribution(plaintext);
@@ -377,9 +353,6 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
             transport, session, tree, incoming.is_from_me);
         return incoming, true;
     }
-    // Recognized encryption that did not decrypt: ask the sender to
-    // resend (with a sender-key distribution / fresh session), then
-    // ack so the server does not redeliver this copy forever.
     if decryptable {
         send_retry_receipt(
             transport, session, device, store, store_path, tree,
@@ -393,8 +366,6 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
     return incoming, true;
 }
 
-// Store privacy tokens from a privacy_token notification. Returns how
-// many tokens were stored.
 fn handle_privacy_token_notification(store: SignalStore&,
                                      tree: BinaryNodeTree&) -> i64 {
     var stored: i64 = 0;

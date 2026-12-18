@@ -2,19 +2,7 @@ import std;
 
 namespace goose_wa;
 
-// Incoming retry receipts for a group message we sent, following
-// whatsmeow's handleRetryReceipt: a participant device that could
-// not decrypt the skmsg (usually because it never got a usable
-// sender-key distribution) asks for a resend, and we answer with a
-// direct Signal-encrypted copy of the same message id carrying both
-// the conversation and a fresh sender-key distribution. Without
-// this the server ack looks fine but the message never appears on
-// that device. When the receipt carries a key bundle, or the retry
-// count reaches 2, the Signal session with that device is recreated
-// from a fresh bundle first, like whatsmeow's shouldRecreateSession.
 
-// Parse a key bundle embedded in a retry receipt (<registration>
-// plus <keys>), reusing the prekey bundle parser.
 fn retry_receipt_bundle(tree: BinaryNodeTree&, device_id: u16)
     -> PreKeyBundle, bool {
     if node_child(tree, 0, "keys") < 0 {
@@ -23,7 +11,6 @@ fn retry_receipt_bundle(tree: BinaryNodeTree&, device_id: u16)
     return parse_prekey_bundle(tree, 0, device_id);
 }
 
-// Recreate the session with one device from a fresh server bundle.
 fn retry_recreate_session(transport: Transport&, session: NoiseSession&,
                           pending: PendingNodes&, ids: RequestIds&,
                           device: DeviceIdentity, store: SignalStore&,
@@ -37,10 +24,6 @@ fn retry_recreate_session(transport: Transport&, session: NoiseSession&,
         store, device, target, bundles[0].bundle);
 }
 
-// Handle one receipt node. Returns true when it was a retry receipt
-// for (group, message_id) and a resend went out. text is the
-// original message text; the resend reuses the original message id
-// and timestamp from the receipt, like whatsmeow.
 fn handle_group_retry_receipt(transport: Transport&,
                               session: NoiseSession&,
                               pending: PendingNodes&, ids: RequestIds&,
@@ -72,8 +55,6 @@ fn handle_group_retry_receipt(transport: Transport&,
     if retry_count >= 10 { return false; }
     let time_value, time_ok = node_attribute(tree, retry_node, "t");
 
-    // Session: bundle in the receipt wins, then recreate on
-    // retry >= 2 or when we have no session at all.
     let bundle, bundle_ok = retry_receipt_bundle(tree, participant.device);
     if bundle_ok {
         if !signal_process_bundle(store, device, participant, bundle) {
@@ -93,8 +74,6 @@ fn handle_group_retry_receipt(transport: Transport&,
         return false;
     }
 
-    // Plaintext: conversation plus sender-key distribution, the
-    // same combined waE2E.Message whatsmeow resends.
     let group_id = jid_string(group);
     let own = own_group_sender(device);
     let record_index = sender_key_ensure_own(store, group_id, own);

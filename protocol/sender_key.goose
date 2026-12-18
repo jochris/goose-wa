@@ -2,19 +2,6 @@ import os;
 
 namespace goose_wa;
 
-// Group sender keys, following libsignal's groups package as whatsmeow
-// uses it: one record per (group JID, sender Signal address + device),
-// up to five states per record (newest first), a sender chain key that
-// ratchets per message, skipped message keys for out-of-order delivery,
-// and XEdDSA signatures over each SenderKeyMessage.
-//
-// Wire formats (WhisperTextProtocol, version byte '3'):
-//   SenderKeyDistributionMessage { id=1, iteration=2, chainKey=3,
-//                                  signingKey=4 (0x05 || public key) }
-//   SenderKeyMessage { id=1, iteration=2, ciphertext=3 } || signature[64]
-// Message keys: seed = HMAC-SHA256(chain, [1]),
-// HKDF-SHA256(seed, info "WhisperGroup", 48) = IV[16] || cipher key[32],
-// AES-256-CBC. Next chain key = HMAC-SHA256(chain, [2]).
 
 struct SenderKeySkipped {
     iteration: u32,
@@ -81,7 +68,6 @@ fn sender_key_record_index(store: SignalStore&, group: u8[:], sender: JID)
     return -1;
 }
 
-// Index of the record for (group, sender), creating an empty one.
 fn sender_key_record_for(store: SignalStore&, group: u8[:], sender: JID)
     -> i64 {
     let index = sender_key_record_index(store, group, sender);
@@ -97,8 +83,6 @@ fn sender_key_state_index(record: SenderKeyRecord&, key_id: u32) -> i64 {
     return -1;
 }
 
-// Prepend a state, keeping at most five, like libsignal's
-// AddSenderKeyState. The newest state is always at index 0.
 fn sender_key_add_state(record: SenderKeyRecord&, state: SenderKeyState) {
     var slot = record.state_count;
     if slot >= 5 { slot = 4; } else { record.state_count += 1; }
@@ -110,11 +94,6 @@ fn sender_key_add_state(record: SenderKeyRecord&, state: SenderKeyState) {
     record.states[0] = state;
 }
 
-// Make sure our own sender key for a group exists, creating it with a
-// random key id, chain key, and signing key pair when the record is
-// empty (libsignal's GroupSessionBuilder.Create). Returns the record
-// index, or -1 on failure. An existing state without the signing
-// private key cannot send, so it is replaced.
 fn sender_key_ensure_own(store: SignalStore&, group: u8[:], own: JID)
     -> i64 {
     let index = sender_key_record_for(store, group, own);
@@ -140,7 +119,6 @@ fn sender_key_ensure_own(store: SignalStore&, group: u8[:], own: JID)
     return index;
 }
 
-// Serialized SenderKeyDistributionMessage for the current state.
 fn sender_key_distribution_bytes(state: SenderKeyState&) -> u8[>..] {
     var signing_key: u8[>..] = [];
     signing_key.push(5);
@@ -156,8 +134,6 @@ fn sender_key_distribution_bytes(state: SenderKeyState&) -> u8[>..] {
     return out;
 }
 
-// waE2E.Message carrying a SenderKeyDistributionMessage (field 2),
-// which itself holds groupID=1 and the axolotl distribution bytes=2.
 fn wa_sender_key_distribution_bytes(group: u8[:], axolotl: u8[:])
     -> u8[>..] {
     var inner: u8[>..] = [];
@@ -168,9 +144,6 @@ fn wa_sender_key_distribution_bytes(group: u8[:], axolotl: u8[:])
     return out;
 }
 
-// Extract the axolotl distribution bytes from a decrypted waE2E.Message,
-// unwrapping a DeviceSentMessage first when present. Returns the
-// distribution bytes, the group id inside, and whether one was found.
 fn wa_parse_sender_key_distribution(data: u8[:]) -> u8[>..], u8[>..], bool {
     var empty:   u8[>..] = [];
     var current: u8[>..] = [];
@@ -235,8 +208,6 @@ fn sender_key_parse_distribution(data: u8[:])
     return parsed, true;
 }
 
-// Process an incoming distribution message for (group, sender): the
-// new state becomes the newest in the record.
 fn sender_key_process_distribution(store: SignalStore&, group: u8[:],
                                    sender: JID, data: u8[:]) -> bool {
     let parsed, parsed_ok = sender_key_parse_distribution(data);
@@ -256,7 +227,6 @@ fn sender_key_chain_next(chain_key: u8[:]) -> u8[32], bool {
     return hmac_sha256(chain_key, seed);
 }
 
-// 48 bytes: IV, then cipher key, derived from one chain key step.
 fn sender_key_message_material(chain_key: u8[:]) -> u8[48], u8[32], bool {
     var material:     u8[48] = [0; 48];
     var seed:         u8[32] = [0; 32];
@@ -278,8 +248,6 @@ fn sender_key_material_from_seed(seed: u8[:]) -> u8[48], bool {
     return material, true;
 }
 
-// Encrypt one padded plaintext with our sender key for the group and
-// advance the chain. Returns the signed SenderKeyMessage bytes.
 fn sender_key_encrypt(store: SignalStore&, group: u8[:], own: JID,
                       padded: u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
@@ -343,9 +311,6 @@ fn sender_key_take_skipped(state: SenderKeyState&, iteration: u32)
     return seed, false;
 }
 
-// Resolve the message material for one iteration, advancing the chain
-// and storing skipped seeds for the iterations in between. Works on
-// the caller's copy of the state; nothing is committed on failure.
 fn sender_key_material_for_iteration(state: SenderKeyState&,
                                      iteration: u32) -> u8[48], bool {
     var material: u8[48] = [0; 48];
@@ -401,9 +366,6 @@ fn sender_key_parse_message(data: u8[:], parsed: ParsedSenderKeyMessage&)
     return true;
 }
 
-// Decrypt one skmsg from (group, sender). The signature is verified
-// before the chain moves, and the state is committed only when the
-// plaintext decrypts, so a bad message cannot corrupt the record.
 fn sender_key_decrypt(store: SignalStore&, group: u8[:], sender: JID,
                       content: u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];

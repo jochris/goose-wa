@@ -4,20 +4,11 @@ import std;
 
 namespace goose_wa;
 
-// Group chats: joined-group list and group info over the w:g2 IQ
-// namespace, and sending one text message with a sender key. The
-// sender-key distribution message is encrypted per participant device
-// over the normal Signal sessions (pkmsg/msg inside <participants>),
-// and the message itself travels once as an skmsg enc node, mirroring
-// whatsmeow's sendGroup.
 
 root struct GroupInfo {
     jid:             JID,
     subject:         u8[..128] = "",
     addressing_mode: u8[..16]  = "",
-    // Participant JIDs as the server lists them (phone number or LID,
-    // depending on the group's addressing mode), with the alternate
-    // identity (lid / phone_number attribute) alongside each one.
     participants: JID[>..] = [],
     alternates:   JID[>..] = [],
 }
@@ -30,15 +21,11 @@ struct SendGroupResult {
     devices:           i64,
     pkmsg_count:       i64,
     addressing_mode:   u8[..16],
-    // Diagnostics: comma-separated wire device JIDs the distribution
-    // was encrypted for, the phash sent, and the sender-key iteration
-    // the skmsg used. No key material.
     wire_devices:      u8[..1024],
     phash:             u8[..32],
     sender_iteration:  i64,
 }
 
-// IQ node in the w:g2 namespace addressed to a group or to g.us.
 fn group_iq_node(ids: RequestIds&, to: JID, tree: BinaryNodeTree&)
     -> i64, u8[>..] {
     let id = next_request_id(ids);
@@ -67,7 +54,6 @@ fn parse_group_participant(tree: BinaryNodeTree&, node: i64,
     info.alternates.push(alternate);
 }
 
-// Parse one <group> node (group info or joined-groups entry).
 fn parse_group_node(tree: BinaryNodeTree&, node: i64, info: GroupInfo&)
     -> bool {
     if node_tag(tree, node) != "group" { return false; }
@@ -114,7 +100,6 @@ struct JoinedGroup {
     participant_count: i64,
 }
 
-// Groups this account participates in, with participants included.
 fn get_joined_groups(transport: Transport&, session: NoiseSession&,
                      pending: PendingNodes&, ids: RequestIds&,
                      groups: JoinedGroup[>..]&) -> bool {
@@ -155,8 +140,6 @@ fn bytes_less(a: u8[:], b: u8[:]) -> bool {
     return a.len < b.len;
 }
 
-// whatsmeow's participantListHashV2: "2:" plus the first six bytes of
-// the SHA-256 of the sorted AD strings, base64 without padding.
 fn participant_list_hash(devices: JID[:]) -> u8[>..] {
     var order: i64[>..] = [];
     for i in devices.len { order.push(i); }
@@ -195,9 +178,6 @@ fn is_own_device(device: DeviceIdentity, jid: JID) -> bool {
            jid.server == SERVER_HIDDEN;
 }
 
-// Our sender identity for group messages: the LID device, like
-// whatsmeow, falling back to the phone-number device when no LID is
-// known yet.
 fn own_group_sender(device: DeviceIdentity) -> JID {
     if device.lid_user.len > 0 {
         return with_device(new_jid(device.lid_user, SERVER_HIDDEN),
@@ -206,9 +186,6 @@ fn own_group_sender(device: DeviceIdentity) -> JID {
     return with_device(new_user_jid(device.jid_user), device.device_id);
 }
 
-// Device list for every participant, hosted devices dropped, exact
-// duplicates removed. Wire identities are the listed device JIDs;
-// encryption identities prefer the participant's LID when known.
 fn group_participant_devices(transport: Transport&,
                              session: NoiseSession&,
                              pending: PendingNodes&, ids: RequestIds&,
@@ -216,7 +193,6 @@ fn group_participant_devices(transport: Transport&,
                              store:   SignalStore&, info: GroupInfo&,
                              wire: JID[>..]&, encryption: JID[>..]&)
     -> bool {
-    // The server occasionally drops a device-list query; retry once.
     var users, users_ok = usync_users(
         transport, session, pending, ids, info.participants, false, store);
     if !users_ok {
@@ -236,9 +212,6 @@ fn group_participant_devices(transport: Transport&,
                device_jid.server == SERVER_HOSTED_LID {
                 continue;
             }
-            // The local device is not a recipient: whatsmeow's
-            // GetUserDevices excludes it, so it is not in the
-            // participant list or the phash either.
             if is_own_device(device, device_jid) { continue; }
             if device_list_contains(wire, device_jid) { continue; }
             var encryption_jid = device_jid;
@@ -255,7 +228,6 @@ fn group_participant_devices(transport: Transport&,
     return true;
 }
 
-// Fetch bundles for encryption identities without a session.
 fn group_fetch_missing_bundles(transport: Transport&,
                                session: NoiseSession&,
                                pending: PendingNodes&, ids: RequestIds&,
@@ -281,9 +253,6 @@ fn group_fetch_missing_bundles(transport: Transport&,
     return true;
 }
 
-// Encrypt the distribution message for every device except our own
-// and append the participant nodes. Returns devices encrypted and how
-// many were pkmsg.
 fn group_encrypt_distribution(tree: BinaryNodeTree&,
                               participants_node: i64,
                               device:            DeviceIdentity,
@@ -314,9 +283,6 @@ fn group_encrypt_distribution(tree: BinaryNodeTree&,
     return added, pkmsg_count;
 }
 
-// Send exactly one text message to a group the account is a member
-// of. The store is saved before the stanza goes out so sender-key
-// and session counters survive a crash.
 fn send_group_text_message(transport: Transport&, session: NoiseSession&,
                            pending: PendingNodes&, ids: RequestIds&,
                            device:  DeviceIdentity, store: SignalStore&,
@@ -327,11 +293,6 @@ fn send_group_text_message(transport: Transport&, session: NoiseSession&,
         group, text, false);
 }
 
-// Like send_group_text_message, but recreates every participant
-// Signal session from a fresh prekey bundle and rotates our sender
-// key first. Use when recipients ack at the server but never show
-// the message: their sessions or sender-key state are stale, which
-// is also what a retry receipt with count >= 2 asks for.
 fn send_group_text_message_fresh(transport: Transport&,
                                  session: NoiseSession&,
                                  pending: PendingNodes&, ids: RequestIds&,
@@ -380,7 +341,6 @@ fn send_group_text_message_impl(transport: Transport&,
         return result, false;
     }
     if fresh {
-        // Recreate every session from a fresh bundle, deduplicated.
         var targets: JID[>..] = [];
         for encryption_jid in encryption {
             if !device_list_contains(targets, encryption_jid) {
@@ -417,8 +377,6 @@ fn send_group_text_message_impl(transport: Transport&,
         noise_set_error(session, "sender key creation failed");
         return result, false;
     }
-    // Distribution first (it carries the chain state at the iteration
-    // the skmsg below will use), then encrypt the message itself.
     let distribution = wa_sender_key_distribution_bytes(
         group_id,
         sender_key_distribution_bytes(
@@ -462,11 +420,6 @@ fn send_group_text_message_impl(transport: Transport&,
         return result, false;
     }
     if pkmsg_count > 0 && device.account_identity.len == 0 {
-        // A pkmsg distribution without the device-identity node is
-        // dropped by recipient devices: the server still acks, but
-        // the message never appears and no retry receipt comes
-        // back. Identity files paired before account identity was
-        // stored hit this; re-pairing captures it from pair-success.
         noise_set_error(session,
             "account identity missing for pkmsg distribution, re-pair needed");
         return result, false;
