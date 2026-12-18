@@ -3,18 +3,22 @@ import std;
 namespace goose_wa;
 
 struct IncomingText {
-    id:         u8[..128],
-    chat:       JID,
-    sender:     JID,
-    timestamp:  i64,
-    push_name:  u8[..128],
-    enc_type:   u8[..16],
-    is_from_me: bool,
-    is_group:   bool,
-    decrypted:  bool,
-    has_image:  bool,
-    image:      ImageInfo,
-    text:       u8[>..],
+    id:          u8[..128],
+    chat:        JID,
+    sender:      JID,
+    timestamp:   i64,
+    push_name:   u8[..128],
+    enc_type:    u8[..16],
+    is_from_me:  bool,
+    is_group:    bool,
+    decrypted:   bool,
+    has_image:   bool,
+    image:       ImageInfo,
+    has_sticker: bool,
+    sticker:     StickerInfo,
+    has_audio:   bool,
+    audio:       AudioInfo,
+    text:        u8[>..],
 }
 
 fn copy_jid_attribute(out: BinaryNodeTree&, out_node: i64, key: u8[:],
@@ -247,7 +251,9 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
         id:        "", chat: JID { .. }, sender: JID { .. }, timestamp: 0,
         push_name: "", text: [], enc_type: "", is_from_me: false,
         is_group:  false, decrypted: false, has_image: false,
-        image:     ImageInfo {},
+        image:     ImageInfo {}, has_sticker: false,
+        sticker:   StickerInfo {}, has_audio: false,
+        audio:     AudioInfo {},
     };
     if node_tag(tree, 0) != "message" { return incoming, false; }
     let id, id_ok = node_attribute(tree, 0, "id");
@@ -355,6 +361,18 @@ fn handle_incoming_message(transport: Transport&, session: NoiseSession&,
             if image.caption.len > 0 {
                 incoming.text = copy(image.caption);
             }
+        }
+        var sticker = StickerInfo {};
+        if parse_sticker_info(plaintext, sticker) {
+            incoming.has_sticker = true;
+            incoming.sticker = sticker;
+            incoming.decrypted = true;
+        }
+        var audio = AudioInfo {};
+        if parse_audio_info(plaintext, audio) {
+            incoming.has_audio = true;
+            incoming.audio = audio;
+            incoming.decrypted = true;
         }
         if store_path.len > 0 { save_signal_store(store_path, store); }
     }
