@@ -3,10 +3,6 @@ import std;
 
 namespace goose_wa;
 
-// Request/response plumbing over the single socket: nodes that arrive
-// while waiting for an IQ result or a message ack are queued as raw
-// frames and handed to the main receive loop afterwards, the way
-// whatsmeow's response waiters separate them from event dispatch.
 
 root struct PendingNodes {
     bytes:   u8[>..]  = [],
@@ -69,8 +65,6 @@ fn pending_pop(pending: PendingNodes&, tree: BinaryNodeTree&) -> bool {
     return decode_node_frame(frame, tree);
 }
 
-// Receive and decode one node, also returning the raw frame so callers
-// can queue it. Status: 1 node, 0 timeout, -1 error.
 fn receive_node_timeout(transport: Transport&, session: NoiseSession&,
                         tree: BinaryNodeTree&, frame: u8[>..]&,
                         timeout_ms: i64) -> i64 {
@@ -86,7 +80,6 @@ fn receive_node_timeout(transport: Transport&, session: NoiseSession&,
     return 1;
 }
 
-// Next node for the main loop: queued nodes first, then the socket.
 fn next_node(transport: Transport&, session: NoiseSession&,
              pending: PendingNodes&, tree: BinaryNodeTree&,
              timeout_ms: i64) -> i64 {
@@ -106,9 +99,6 @@ fn remaining_timeout(deadline_ms: i64) -> i64 {
     return remaining;
 }
 
-// Stanzas that arrive while waiting are acked immediately (the server
-// drops connections that leave offline stanzas unacked) and queued as
-// raw frames for the main loop to decrypt and receipt afterwards.
 fn ack_queued_stanza(transport: Transport&, session: NoiseSession&,
                      tree: BinaryNodeTree&) {
     let tag = node_tag(tree, 0);
@@ -118,14 +108,11 @@ fn ack_queued_stanza(transport: Transport&, session: NoiseSession&,
     }
 }
 
-// Wait for the IQ result/error with the given id. Pings are answered,
-// everything else is queued for the main loop.
 fn wait_for_iq(transport: Transport&, session: NoiseSession&,
                pending: PendingNodes&, id: u8[:], tree: BinaryNodeTree&,
                timeout_ms: i64) -> bool {
     var deadline_ms: i64 = -1;
     if timeout_ms >= 0 { deadline_ms = time_ns() / 1000000 + timeout_ms; }
-    // The response may already be queued from an earlier wait.
     var queued = pending_count(pending);
     var held: u8[>..] = [];
     var held_starts: i64[>..] = [];
@@ -172,8 +159,6 @@ fn wait_for_iq(transport: Transport&, session: NoiseSession&,
     }
 }
 
-// Send an IQ node and wait for its result. The request tree must carry
-// the id attribute; the response lands in the response tree.
 fn send_iq_and_wait(transport: Transport&, session: NoiseSession&,
                     pending: PendingNodes&, request: BinaryNodeTree&,
                     id: u8[:], response: BinaryNodeTree&,
@@ -222,8 +207,6 @@ fn hex_encode_upper(data: u8[:]) -> u8[>..] {
     return out;
 }
 
-// Message id in the web format: 3EB0 plus 18 hex chars from a hash of
-// the timestamp, our user id, and random bytes, like whatsmeow.
 fn generate_message_id(own_user: u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     var random: u8[16] = [0; 16];
@@ -243,7 +226,6 @@ fn generate_message_id(own_user: u8[:]) -> u8[>..], bool {
     return out, true;
 }
 
-// Recursive one-node-per-line rendering for logs and debugging.
 recursive fn node_describe_tree(tree: BinaryNodeTree&, index: i64, depth: i64,
                       out: u8[>..]&) {
     for i in depth { out.append("  "); }

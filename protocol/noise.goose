@@ -2,8 +2,6 @@ import os;
 
 namespace goose_wa;
 
-// Noise_XX_25519_AESGCM_SHA256 handshake as WhatsApp web speaks it,
-// following whatsmeow's socket/noisehandshake.go and handshake.go.
 
 root struct NoiseSession {
     write_key:     u8[32]  = [0; 32],
@@ -77,7 +75,6 @@ fn noise_decrypt(state: NoiseHandshakeState&, ciphertext: const u8[:])
     return plaintext, true;
 }
 
-// WhatsApp web client version, matching whatsmeow's store payload.
 fn wa_version_string() -> u8[:] { return "2.3000.1050728964"; }
 
 fn device_props_bytes() -> u8[>..] {
@@ -110,7 +107,6 @@ fn device_props_bytes() -> u8[>..] {
     return props;
 }
 
-// ClientPayload for a fresh registration (no linked device yet).
 fn registration_payload(device: DeviceIdentity) -> u8[>..], bool {
     var app_version: u8[>..] = [];
     proto_field_varint(app_version, 1, 2);
@@ -162,7 +158,6 @@ fn registration_payload(device: DeviceIdentity) -> u8[>..], bool {
     return payload, true;
 }
 
-// ClientPayload for a linked device login.
 fn login_payload(device: DeviceIdentity) -> u8[>..], bool {
     var username: u64 = 0;
     for c in device.jid_user {
@@ -208,7 +203,6 @@ fn wa_cert_pub_key() -> u8[32] {
             0xe1, 0xf7, 0xf9, 0x54, 0x5d, 0xa8, 0xee, 0x6b];
 }
 
-// Verify the Noise certificate chain against the server static key.
 fn verify_server_cert(cert: const u8[:], static_key: const u8[:]) -> bool {
     let leaf_start, leaf_len, leaf_ok = proto_find_bytes(cert, 1);
     let inter_start, inter_len, inter_ok = proto_find_bytes(cert, 2);
@@ -277,8 +271,6 @@ fn noise_set_error(session: NoiseSession&, message: u8[:]) {
     session.error.append(message);
 }
 
-// Connect the websocket and run the Noise XX handshake. On success the
-// session can send and receive encrypted binary nodes.
 fn noise_connect(transport: Transport&, session: NoiseSession&, device: DeviceIdentity) -> bool {
     if !transport_connect(transport, "web.whatsapp.com", "/ws/chat") {
         noise_set_error(session, transport.error);
@@ -295,7 +287,6 @@ fn noise_connect(transport: Transport&, session: NoiseSession&, device: DeviceId
     var pattern: u8[>..] = [];
     pattern.append("Noise_XX_25519_AESGCM_SHA256");
     for i in 4 { pattern.push(0); }
-    // The pattern is exactly 32 bytes, so it is the initial hash itself.
     for i in 32 { state.hash[i] = pattern[i]; state.salt[i] = pattern[i]; }
     state.key = state.hash;
     var header: u8[>..] = [];
@@ -411,7 +402,6 @@ fn noise_send(transport: Transport&, session: NoiseSession&, plaintext: const u8
     return transport_send_frame(transport, ciphertext);
 }
 
-// Status: 1 frame, 0 timeout, -1 error. Negative timeout waits forever.
 fn noise_receive_timeout(transport: Transport&, session: NoiseSession&,
                          timeout_ms: i64) -> u8[>..], i64 {
     let frame, status = transport_read_frame_timeout(transport, timeout_ms);

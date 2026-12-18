@@ -2,17 +2,12 @@ import os;
 
 namespace goose_wa;
 
-// Signal message encryption/decryption on an established session, the
-// SignalMessage / PreKeySignalMessage wire format, WhatsApp message
-// padding, and the minimal waE2E text protobuf. Following libsignal's
-// SessionCipher and whatsmeow's padMessage/marshalMessage.
 
 fn signal_chain_next(chain_key: u8[:]) -> u8[32], bool {
     var seed: u8[1] = [2];
     return hmac_sha256(chain_key, seed);
 }
 
-// 80 bytes: cipher key, MAC key, IV.
 fn signal_message_material(chain_key: u8[:]) -> u8[80], bool {
     var material: u8[80] = [0; 80];
     var seed: u8[1] = [1];
@@ -159,9 +154,6 @@ fn signal_wrap_prekey_message(device: DeviceIdentity,
     return out;
 }
 
-// Encrypt one padded plaintext. Returns the enc node content and whether
-// it is a prekey message (pkmsg) rather than a normal one (msg). The
-// session chain advances only on success.
 fn signal_encrypt(session: SignalSession&, device: DeviceIdentity,
                   plaintext: u8[:]) -> u8[>..], bool, bool {
     var out: u8[>..] = [];
@@ -229,8 +221,6 @@ fn signal_take_skipped(session: SignalSession&, ratchet_pub: u8[:],
     return material, false;
 }
 
-// Create the receiver chain for a new ratchet key and rotate our sender
-// chain, as libsignal's getOrCreateChainKey does.
 fn signal_rotate_for_ratchet(session: SignalSession&,
                              their_ratchet_pub: u8[:]) -> bool {
     let shared, shared_ok =
@@ -257,8 +247,6 @@ fn signal_rotate_for_ratchet(session: SignalSession&,
     return true;
 }
 
-// Decrypt a parsed SignalMessage. Works on a copy and commits it only
-// when the MAC verifies, so a bad message cannot corrupt the session.
 fn signal_decrypt_message(session: SignalSession&, device: DeviceIdentity,
                           parsed: ParsedSignalMessage&) -> u8[>..], bool {
     var out: u8[>..] = [];
@@ -302,9 +290,6 @@ fn signal_decrypt_message(session: SignalSession&, device: DeviceIdentity,
         have_material = true;
         let next, next_ok = signal_chain_next(chain_key);
         if !next_ok { return out, false; }
-        // The chain index may have moved if skipped storage evicted a
-        // chain; it cannot, chains and skipped keys are separate, but
-        // re-resolve to be safe after mutation.
         chain_index = signal_receiver_chain_index(work, parsed.ratchet_pub);
         if chain_index < 0 { return out, false; }
         work.receiver_chains[chain_index].chain_key = next;
@@ -324,7 +309,6 @@ fn signal_decrypt_message(session: SignalSession&, device: DeviceIdentity,
     return out, true;
 }
 
-// WhatsApp pads plaintext with 1-15 repeated bytes before encryption.
 fn wa_pad_message(plaintext: u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     var random: u8[1] = [0];
@@ -350,14 +334,12 @@ fn wa_unpad_message(plaintext: u8[:]) -> u8[>..], bool {
     return out, true;
 }
 
-// waE2E.Message with a conversation text.
 fn wa_text_message_bytes(text: u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     proto_field_bytes(out, 1, text);
     return out;
 }
 
-// waE2E.Message wrapping a DeviceSentMessage for our own other devices.
 fn wa_device_sent_text_bytes(destination_jid: u8[:], text: u8[:]) -> u8[>..] {
     var inner: u8[>..] = [];
     proto_field_bytes(inner, 1, destination_jid);
@@ -367,9 +349,6 @@ fn wa_device_sent_text_bytes(destination_jid: u8[:], text: u8[:]) -> u8[>..] {
     return out;
 }
 
-// Extract text from a decrypted waE2E.Message: conversation, extended
-// text, device-sent, and the future-proof wrappers (ephemeral, view
-// once). Returns the text and whether any text was found.
 fn wa_parse_text_message(data: u8[:]) -> u8[>..], bool {
     var current: u8[>..] = [];
     current.append(data);
@@ -404,7 +383,6 @@ fn wa_parse_text_message(data: u8[:]) -> u8[>..], bool {
             }
         }
         if !unwrapped {
-            // FutureProofMessage wrappers: ephemeral 40, viewOnce 37/55/59.
             let wrappers: i64[4] = [40, 37, 55, 59];
             for field in wrappers {
                 let wrap_start, wrap_length, wrap_ok =

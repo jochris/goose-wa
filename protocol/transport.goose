@@ -4,9 +4,6 @@ import base64;
 
 namespace goose_wa;
 
-// WebSocket transport to web.whatsapp.com over TLS, bound to OpenSSL.
-// When https_proxy is set the TCP connection goes through an HTTP CONNECT
-// tunnel first, which is how this server reaches the internet.
 
 enum TransportState {
     Disconnected,
@@ -72,7 +69,6 @@ fn find_bytes(haystack: const u8[:], needle: const u8[:]) -> i64 {
     return -1;
 }
 
-// Parse https_proxy / HTTPS_PROXY: http://[user:pass@]host:port
 fn proxy_address() -> u8[>..], u8[>..], bool {
     var raw: u8[>..] = [];
     if !env("https_proxy", raw) {
@@ -129,7 +125,6 @@ fn ssl_write_all(transport: Transport&, data: const u8[:]) -> bool {
     return true;
 }
 
-// Read once into out (appended). Returns bytes read, 0 on close, -1 error.
 fn ssl_read_some(transport: Transport&, out: u8[>..]&) -> i64 {
     var buffer: u8[16384] = [0; 16384];
     let read = SSL_read(transport.ssl, buffer[0], 16384);
@@ -158,7 +153,6 @@ fn transport_connect(transport: Transport&, host: u8[:], path: u8[:])
         transport.state = TransportState.Closed;
         return false;
     }
-    // BIO_C_DO_STATE_MACHINE = 101
     if BIO_ctrl(bio, 101, 0, 0) != 1 {
         transport_set_error(transport, "TCP connect failed");
         BIO_free(bio);
@@ -216,7 +210,6 @@ fn transport_connect(transport: Transport&, host: u8[:], path: u8[:])
         return false;
     }
     SSL_CTX_set_default_verify_paths(transport.ctx);
-    // SSL_VERIFY_PEER = 1
     SSL_CTX_set_verify(transport.ctx, 1, 0);
     transport.ssl = SSL_new(transport.ctx);
     if transport.ssl == 0 {
@@ -230,7 +223,6 @@ fn transport_connect(transport: Transport&, host: u8[:], path: u8[:])
     var host_name: u8[>..] = [];
     host_name.append(host);
     host_name.push(0);
-    // SSL_CTRL_SET_TLSEXT_HOSTNAME = 55, TLSEXT_NAMETYPE_host_name = 0
     SSL_ctrl(transport.ssl, 55, 0, host_name[0]);
     if SSL_connect(transport.ssl) != 1 {
         transport_set_error(transport, "TLS handshake failed");
@@ -299,9 +291,6 @@ fn transport_close(transport: Transport&) {
     transport.state = TransportState.Closed;
 }
 
-// Send one WhatsApp frame: the WA header rides the first frame only,
-// then a 3-byte big-endian length prefixes every payload. The whole
-// thing is one masked binary WebSocket message.
 fn transport_send_frame(transport: Transport&, payload: const u8[:]) -> bool {
     if transport.state != TransportState.Connected { return false; }
     var frame: u8[>..] = [];
@@ -338,8 +327,6 @@ fn transport_send_frame(transport: Transport&, payload: const u8[:]) -> bool {
     return ssl_write_all(transport, message);
 }
 
-// Wait until the socket is readable or the deadline (milliseconds since
-// the epoch, -1 for no deadline) passes. Returns false on timeout.
 fn transport_wait_readable(transport: Transport&, deadline_ms: i64) -> bool {
     if transport.ssl != 0 && SSL_pending(transport.ssl) > 0 { return true; }
     if transport.fd < 0 { return true; }
@@ -351,7 +338,6 @@ fn transport_wait_readable(transport: Transport&, deadline_ms: i64) -> bool {
             timeout_ms = if remaining > 2147483647 { 2147483647 }
                          else { remaining as! i32 };
         }
-        // struct pollfd { int fd; short events; short revents; }, POLLIN = 1.
         var pollfd: u8[8] = [0; 8];
         let fd = transport.fd;
         pollfd[0] = fd as! u8;
@@ -366,10 +352,6 @@ fn transport_wait_readable(transport: Transport&, deadline_ms: i64) -> bool {
     }
 }
 
-// Extract one complete WhatsApp frame payload from the incoming buffer,
-// reading more from the socket as needed. Ping frames are answered,
-// close frames end the connection. Status: 1 frame, 0 timeout, -1 error.
-// A negative timeout waits forever.
 fn transport_read_frame_timeout(transport: Transport&, timeout_ms: i64)
     -> u8[>..], i64 {
     var deadline_ms: i64 = -1;
@@ -417,8 +399,6 @@ fn transport_read_frame_timeout(transport: Transport&, timeout_ms: i64)
         }
         let read = ssl_read_some(transport, transport.incoming);
         if read <= 0 {
-            // SSL_ERROR_WANT_READ (2) / WANT_WRITE (3): partial TLS
-            // record, wait for more instead of dropping the socket.
             let ssl_error = SSL_get_error(transport.ssl, read as! i32);
             if ssl_error == 2 || ssl_error == 3 { continue; }
             transport_set_error(transport, "socket read failed");
@@ -446,8 +426,6 @@ fn websocket_send_control(transport: Transport&, opcode: u8,
     return ssl_write_all(transport, message);
 }
 
-// Parse one websocket message. Status: 1 binary/text, 2 ping/pong,
-// 3 close, 0 need more bytes, -1 protocol error.
 fn websocket_parse_message(data: const u8[:]) -> u8[>..], i64, i64 {
     var payload: u8[>..] = [];
     if data.len < 2 { return payload, 0, 0; }

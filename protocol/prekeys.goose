@@ -2,8 +2,6 @@ import std;
 
 namespace goose_wa;
 
-// Prekey upload and bundle fetching over the encrypt IQ namespace,
-// following whatsmeow's prekeys.go.
 
 let WANTED_PREKEY_COUNT: i64 = 50;
 let MIN_PREKEY_COUNT: i64    = 5;
@@ -35,7 +33,7 @@ fn get_server_prekey_count(transport: Transport&, session: NoiseSession&,
     binary_node_add(request, root, "count");
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return 0, false;
     }
     if iq_is_error(response) { return 0, false; }
@@ -47,9 +45,6 @@ fn get_server_prekey_count(transport: Transport&, session: NoiseSession&,
     return count, count_ok;
 }
 
-// Upload a batch of one-time prekeys plus the signed prekey. The batch
-// is generated (and must be persisted by the caller) before sending, so
-// a crash cannot leave the server holding keys we no longer have.
 fn upload_prekeys(transport: Transport&, session: NoiseSession&,
                   pending: PendingNodes&, ids: RequestIds&,
                   device: DeviceIdentity, store: SignalStore&,
@@ -87,7 +82,7 @@ fn upload_prekeys(transport: Transport&, session: NoiseSession&,
                     device.signed_prekey.pub, device.signed_prekey_sig);
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return false;
     }
     if iq_is_error(response) { return false; }
@@ -142,7 +137,6 @@ fn parse_prekey_node(tree: BinaryNodeTree&, node: i64)
     return id, pub, signature, true;
 }
 
-// Parse one <user> element of a prekey bundle response.
 fn parse_prekey_bundle(tree: BinaryNodeTree&, user_node: i64,
                        device_id: u16) -> PreKeyBundle, bool {
     var bundle = empty_prekey_bundle();
@@ -183,9 +177,6 @@ fn parse_prekey_bundle(tree: BinaryNodeTree&, user_node: i64,
     return bundle, true;
 }
 
-// Fetch prekey bundles for the given device JIDs in one IQ. Fetching
-// consumes one one-time prekey per device on the server, so only call
-// this for devices without an established session.
 fn fetch_prekey_bundles(transport: Transport&, session: NoiseSession&,
                         pending: PendingNodes&, ids: RequestIds&,
                         devices: JID[:]) -> BundleResult[>..], bool {
@@ -204,7 +195,7 @@ fn fetch_prekey_bundles(transport: Transport&, session: NoiseSession&,
     }
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
-                         response, 75000) {
+                         response, 150000) {
         return results, false;
     }
     if iq_is_error(response) { return results, false; }

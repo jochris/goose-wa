@@ -1,9 +1,6 @@
 import goose_wa from "../";
 import os;
 
-// Two-party Signal session simulation: bundle processing, pkmsg and msg
-// encryption both ways, ratchet rotation, out-of-order delivery, MAC
-// tamper rejection, and store persistence round trip.
 
 fn bundle_for(device: goose_wa::DeviceIdentity,
               store: goose_wa::SignalStore&) -> goose_wa::PreKeyBundle {
@@ -58,7 +55,6 @@ fn main() {
     assert(generated_ok && generated == 5);
     let bob_prekeys_before = bob_store.prekeys.len;
 
-    // Alice starts a session from Bob's bundle and sends a pkmsg.
     assert(goose_wa::signal_process_bundle(
         alice_store, alice, bob_jid, bundle_for(bob, bob_store)));
     let first, first_is_prekey =
@@ -67,10 +63,8 @@ fn main() {
     let first_text, first_ok =
         decrypt_text(bob_store, bob, alice_jid, "pkmsg", first);
     assert(first_ok && first_text == "halo bob");
-    // The one-time prekey was consumed.
     assert(bob_store.prekeys.len == bob_prekeys_before - 1);
 
-    // Bob replies with a normal msg on the rotated chain.
     let reply, reply_is_prekey =
         encrypt_text(bob_store, bob, alice_jid, "halo alice");
     assert(!reply_is_prekey);
@@ -78,7 +72,6 @@ fn main() {
         decrypt_text(alice_store, alice, bob_jid, "msg", reply);
     assert(reply_ok && reply_text == "halo alice");
 
-    // Alice's next message is a msg now that the session is acked.
     let second, second_is_prekey =
         encrypt_text(alice_store, alice, bob_jid, "pesan kedua");
     assert(!second_is_prekey);
@@ -86,8 +79,6 @@ fn main() {
         decrypt_text(bob_store, bob, alice_jid, "msg", second);
     assert(second_ok && second_text == "pesan kedua");
 
-    // Out-of-order delivery: decrypt the later message first, then the
-    // skipped earlier one from its stored message key.
     let third, _ = encrypt_text(alice_store, alice, bob_jid, "ketiga");
     let fourth, _ = encrypt_text(alice_store, alice, bob_jid, "keempat");
     let fourth_text, fourth_ok =
@@ -97,7 +88,6 @@ fn main() {
         decrypt_text(bob_store, bob, alice_jid, "msg", third);
     assert(third_ok && third_text == "ketiga");
 
-    // A tampered MAC is rejected and does not corrupt the session.
     let fifth, _ = encrypt_text(alice_store, alice, bob_jid, "kelima");
     var tampered: u8[>..] = [];
     tampered.append(fifth);
@@ -109,7 +99,6 @@ fn main() {
         decrypt_text(bob_store, bob, alice_jid, "msg", fifth);
     assert(fifth_ok && fifth_text == "kelima");
 
-    // Store persistence: serialize Alice's store, reload, keep talking.
     let bytes = goose_wa::signal_store_bytes(alice_store);
     var reloaded = goose_wa::SignalStore {};
     assert(goose_wa::signal_store_from_bytes(bytes, reloaded));
@@ -120,20 +109,17 @@ fn main() {
         decrypt_text(reloaded, alice, bob_jid, "msg", after_reload);
     assert(reload_ok && reload_text == "setelah reload");
 
-    // Privacy tokens round trip through the store bytes.
     goose_wa::signal_store_privacy_token(
         reloaded, "222222222222222", "lid", "token-bytes", 12345);
     let token, token_ok =
         goose_wa::signal_privacy_token(reloaded, bob_jid);
     assert(token_ok && token == "token-bytes");
 
-    // Device-sent wrapper parses back to the inner text.
     let dsm = goose_wa::wa_device_sent_text_bytes(
         "222222222222222@lid", "salinan sendiri");
     let dsm_text, dsm_ok = goose_wa::wa_parse_text_message(dsm);
     assert(dsm_ok && dsm_text == "salinan sendiri");
 
-    // Prekey bundle node parsing, shaped like a server response.
     var tree = goose_wa::BinaryNodeTree {};
     let user_node = goose_wa::binary_node_add(tree, -1, "user");
     let registration_node =
@@ -155,7 +141,6 @@ fn main() {
     assert(bundle.signed_prekey_id == bob.signed_prekey_id);
     assert(bundle.identity_pub == bob.identity.pub);
 
-    // File persistence round trip.
     let path = "/tmp/goose-wa-signal-test.bin";
     delete_file(path);
     assert(goose_wa::save_signal_store(path, bob_store));
