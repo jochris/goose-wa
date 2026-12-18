@@ -11,8 +11,10 @@ upload/download (image, sticker, audio, document, and video).
 > group text and media messages), but the API is still low-level and
 > blocking: the
 > caller drives the connection loop, like the programs in `examples/`.
-> The high-level `Client` facade in `client/` is only a skeleton and is
-> not wired to the protocol yet. Expect breaking changes.
+> The high-level `WaClient` facade in `client/` wraps connect/pairing,
+> send, media, group, presence, and receive so callers do not have to
+> thread transport/session/store through every call. Expect breaking
+> changes.
 
 ## Contents
 
@@ -62,6 +64,7 @@ upload/download (image, sticker, audio, document, and video).
 | Video media: MP4/MOV/WebM/MKV/AVI/3GP/OGV upload, DM and group send with caption, incoming parse, download/decrypt | Implemented, unit-tested and live-verified (DM and group) |
 | Quoted replies (context info) and reactions: DM and group send, incoming parse | Implemented, unit-tested and live-verified (DM) |
 | Interactive native-flow buttons (quick reply, single select list): DM and group send, incoming click parse | Implemented, unit-tested and live-verified (DM and group send) |
+| High-level `WaClient` facade: connect, pairing, send, media, group, presence/typing, event receive | Implemented, unit-tested and live-verified (connect, presence, joined groups) |
 | Polls, edits, revokes | Not implemented |
 | Group management (create/join/leave/promote/remove, invite links) | Not implemented |
 | Broadcast lists, status, newsletters/channels, communities | Not implemented |
@@ -130,7 +133,11 @@ to it as `goose-wa-device.bin.signal.bin`.
    pack/author metadata, in a DM (`--dm`) or group (`--only-me` /
    `--send`).
    Example: `goose run examples/quote_reaction.goose -- goose-wa-device.bin 30 --dm 6281234567890 sticker.webp` (implementation: `send_quoted_text_message` at `protocol/message/quote_reaction.goose` line 163, `send_reaction_message` at line 207, `send_sticker_message_with_metadata` at `protocol/media/sticker_metadata.goose` line 264)
-6. **Interactive buttons and list.** Sends a native-flow card with a
+6. **High-level client facade.** Connects with a paired identity,
+   announces presence, lists joined groups, and reads one event, all
+   through `WaClient` without touching transport/session/store.
+   Example: `goose run examples/client.goose -- goose-wa-device.bin` (implementation: `new_wa_client` at `client/client.goose` line 68, `wa_client_connect` at `client/connect.goose` line 62, `wa_client_next_event` at `client/receive.goose` line 87)
+7. **Interactive buttons and list.** Sends a native-flow card with a
    quick-reply button and a single select list, then listens and
    prints clicks.
    Example: `goose run examples/interactive.goose -- goose-wa-device.bin 60 --dm 6281234567890` (implementation: `quick_reply_button` at `protocol/message/interactive.goose` line 37, `single_select_button` at line 64, `send_interactive_message` at line 208)
@@ -545,16 +552,35 @@ on the `NoiseSession` for connection-level failures. This section lists
 the intended public surface; lower-level helpers exist in the same
 namespace but may change without notice.
 
-### Client skeleton (`client/`)
+### Client facade (`client/`)
 
-Not yet wired to the protocol; provided for API shape only.
+`WaClient` owns the identity and signal store files and drives the
+connection; the transport, Noise session, pending queue, and signal
+store live in library globals because Goose root structs cannot be
+nested, so one `WaClient` is active per process. Methods are plain
+functions taking `client: WaClient&` first, callable as
+`client.wa_client_connect()`.
 
 | Function / type | Notes |
 | --- | --- |
-| `new_client(options) -> Client` | `ClientOptions { auto_reconnect, auto_read_receipt, auto_composing_presence }` |
-| `new_client_with_store(options, device_store) -> Client` | With `memory_device_store()` / `file_device_store(path)` |
-| `connection_state(client)`, `client_options(client)`, `device_store(client)` | Accessors |
-| `ConnectionState`, `EventKind`, `ConnectedEvent`, `DisconnectedEvent`, `PairSuccessEvent`, `MessageEvent` | Event/state types |
+| `new_wa_client(identity_path) -> WaClient, bool` | Load or create identity + signal store (`<identity>.signal.bin`) |
+| `new_wa_client_with_options(identity_path, options)` | With `ClientOptions { auto_reconnect, auto_read_receipt, auto_composing_presence }` |
+| `wa_client_connect(client) -> bool` | Noise connect, login (515 reconnect), active IQ, prekey top-up |
+| `wa_client_pair(client, phone) -> u8[>..], bool` | Request pairing code for an unpaired identity |
+| `wa_client_wait_pairing(client) -> bool` | Wait for pair-success, then reconnect and log in |
+| `wa_client_disconnect(client)` | Close the connection |
+| `wa_client_state/is_paired/is_connected/own_jid/own_lid/error(client)` | Accessors |
+| `wa_client_send_text(client, phone, text)`, `wa_client_send_group_text(client, group, text)` | Text DM/group |
+| `wa_client_send_quoted`, `wa_client_send_group_quoted`, `wa_client_send_reaction`, `wa_client_send_group_reaction` | Quoted replies and reactions |
+| `wa_client_send_interactive`, `wa_client_send_group_interactive` | Button/list cards |
+| `wa_client_send_image/group_image/sticker/group_sticker/sticker_metadata/audio/group_audio/document/group_document/video/group_video` | Media DM/group from plaintext bytes |
+| `wa_client_joined_groups(client, groups)`, `wa_client_group_info(client, group, info)` | Group list/info; info also feeds the LID/PN cache |
+| `wa_client_resolve_lid(client, jid)`, `wa_client_resolve_pn(client, jid)` | LID/PN conversion from the automatic cache |
+| `wa_client_send_presence(client, name)`, `wa_client_send_typing(client, chat, composing)`, `wa_client_mark_read(client, chat, id, participant)` | Presence, typing, read receipt |
+| `wa_client_next_event(client, timeout_ms) -> ClientEvent, bool` | Next message/receipt/presence event; pings and acks handled inside |
+| `wa_client_wait_message(client, timeout_ms) -> IncomingText, bool` | Skip non-message events until a message arrives |
+| `ClientEvent { kind, receipt_id, receipt_type, from, tag, message }` | Event envelope; `message` is the decrypted `IncomingText` |
+| `Client`, `new_client(options)`, `ConnectionState`, `EventKind` | Earlier skeleton types, kept for compatibility |
 
 ### JIDs and message types (`types/`)
 
@@ -775,9 +801,9 @@ Lower-level building blocks, exposed for tests and advanced use:
 ```text
 goose-wa/
 ├── goose_wa.goose          Package entry point; imports every module
-├── client/                 Client facade skeleton and event types
-│   ├── client.goose
-│   └── events.goose
+├── client/                 WaClient facade: connect, send, media, group, presence, receive
+│   ├── client.goose, connect.goose, events.goose
+│   └── send.goose, media.goose, group.goose, presence.goose, receive.goose
 ├── pairing/                Phone-number pairing code flow
 │   ├── code.goose
 │   └── types.goose
@@ -816,6 +842,7 @@ goose-wa/
 │   └── message.goose       Message data types
 ├── examples/
 │   ├── basic.goose         Minimal package usage
+│   ├── client.goose        WaClient facade: connect, presence, joined groups, one event
 │   ├── pair.goose          Pairing code and reconnect login
 │   ├── message.goose       Send one DM, wait for receipts/reply
 │   ├── group.goose         List groups, send one group message, listen
@@ -836,6 +863,7 @@ one.
 | Program | Usage | What it does |
 | --- | --- | --- |
 | `examples/basic.goose` | `goose run examples/basic.goose` | Constructs a client and prints its state |
+| `examples/client.goose` | `goose run examples/client.goose -- [identity-file]` | WaClient facade: connect, presence, joined groups, one event |
 | `examples/pair.goose` | `goose run examples/pair.goose -- [phone] [identity-file]` | Pairing code (when unpaired) or reconnect login; prints incoming nodes |
 | `examples/message.goose` | `goose run examples/message.goose -- [recipient] [identity-file] [wait-seconds] [--dry-run]` | Sends one DM (unless `--dry-run`), waits for receipts and a reply |
 | `examples/group.goose` | `goose run examples/group.goose -- [identity-file] [wait-seconds] [--list] [--info <group-jid>] [--send <group-jid>] [--fresh]` | Lists joined groups and/or sends one group message, then listens and answers retry receipts |
@@ -850,7 +878,8 @@ keep the signal store next to it as `goose-wa-device.bin.signal.bin`.
 
 Tests are plain Goose programs with assertions; a passing test exits
 silently with status 0. They cover the client skeleton and JID parsing
-(`client_test`), the binary string/node codec (`codec_test`), token
+(`client_test`), the WaClient facade offline guards
+(`client_facade_test`), the binary string/node codec (`codec_test`), token
 dictionaries (`token_test`), crypto primitives (`crypto_test`), device
 identity persistence (`identity_test`), two-party Signal sessions and
 store round trip (`signal_test`), group sender keys, store v1/v2,
@@ -958,7 +987,9 @@ libsignal.
   sender-key system without rekeying. Distribution is re-sent with every
   message, so new members can read from the first message after they
   join.
-- The client facade is a skeleton; embedding programs drive the
+- One `WaClient` is active per process (Goose root structs cannot be
+  nested, so transport/session/store live in library globals); the
+  low-level API remains available for embedding programs that drive the
   connection loop themselves (see the examples). The API is blocking and
   single-connection.
 - Identity trust is trust-on-first-use with no verification UI, matching

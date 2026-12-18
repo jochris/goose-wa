@@ -1,5 +1,11 @@
 import .client.client;
+import .client.connect;
 import .client.events;
+import .client.group;
+import .client.media;
+import .client.presence;
+import .client.receive;
+import .client.send;
 import .pairing.code;
 import .pairing.types;
 import .protocol.codec.compression;
