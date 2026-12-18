@@ -59,8 +59,7 @@ fn wa_message_key_bytes(chat: JID, sender: JID, from_me: bool,
     proto_field_bytes(key, 1, jid_string(to_non_ad(chat)));
     proto_field_varint(key, 2, if from_me { 1 } else { 0 });
     proto_field_bytes(key, 3, target_id);
-    if !from_me && chat.server == SERVER_GROUP &&
-       sender.user.len > 0 {
+    if chat.server == SERVER_GROUP && sender.user.len > 0 {
         proto_field_bytes(key, 4, jid_string(to_non_ad(sender)));
     }
     return key;

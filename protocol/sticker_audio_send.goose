@@ -313,7 +313,7 @@ fn send_group_prepared_message(transport: Transport&,
     let participants_node = binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
-        distribution);
+        distribution, stanza_type);
     result.devices = added;
     result.pkmsg_count = pkmsg_count;
     if added == 0 {
@@ -335,9 +335,6 @@ fn send_group_prepared_message(transport: Transport&,
     binary_node_add_attribute(tree, enc_node, "type", "skmsg");
     if media_type.len > 0 {
         binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
-    }
-    if stanza_type == "reaction" {
-        binary_node_add_attribute(tree, enc_node, "decrypt-fail", "hide");
     }
     binary_node_set_content(tree, enc_node, skmsg);
     if store_path.len > 0 && !save_signal_store(store_path, store) {

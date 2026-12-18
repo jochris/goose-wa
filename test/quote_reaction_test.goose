@@ -97,4 +97,17 @@ fn main() {
     assert(parsed_group_reaction.target_chat.server == "g.us");
     assert(parsed_group_reaction.target_participant.user ==
            "6281234567890");
+
+    let own_group_reaction_bytes = goose_wa::wa_reaction_message_bytes(
+        goose_wa::new_group_jid("120363000000000000"),
+        goose_wa::new_jid("159494432633032", goose_wa::SERVER_HIDDEN),
+        true, "3EB0GHI", "🔥", 1797580000002);
+    var parsed_own_group_reaction = goose_wa::ReactionInfo {};
+    assert(goose_wa::parse_reaction_info(
+        own_group_reaction_bytes, parsed_own_group_reaction));
+    assert(parsed_own_group_reaction.from_me);
+    assert(parsed_own_group_reaction.target_participant.user ==
+           "159494432633032");
+    assert(parsed_own_group_reaction.target_participant.server ==
+           goose_wa::SERVER_HIDDEN);
 }
