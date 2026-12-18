@@ -63,11 +63,17 @@ struct PrivacyToken {
     timestamp: i64,
 }
 
+struct LidPnMapping {
+    lid: u8[..64],
+    pn:  u8[..64],
+}
+
 root struct SignalStore {
     sessions:       SignalSession[>..]    = [],
     prekeys:        OneTimePreKey[>..]    = [],
     privacy_tokens: PrivacyToken[>..]     = [],
     sender_keys:    SenderKeyRecord[>..]  = [],
+    lid_mappings:   LidPnMapping[>..]     = [],
     next_prekey_id: u32                   = 1,
 }
 

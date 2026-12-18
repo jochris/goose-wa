@@ -118,6 +118,7 @@ fn usync_users(transport: Transport&, session: NoiseSession&,
         let user, user_ok = parse_usync_user(response, child);
         if user_ok { results.push(user); }
     }
+    lid_pn_remember_usync(store, results);
     return results, results.len > 0;
 }
 

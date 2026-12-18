@@ -49,6 +49,7 @@ upload/download (image, sticker, and audio).
 | QR pairing | Not implemented |
 | Prekey count/upload, prekey bundle fetch | Implemented, live-verified |
 | USync: LID resolution and device lists | Implemented, live-verified |
+| Automatic LID to phone-number mapping (message alternates, group metadata, USync), persistent cache, `sender_pn` on incoming messages | Implemented, unit-tested and live-verified |
 | Direct text messages: Signal sessions (X3DH + double ratchet), skipped message keys, out-of-order delivery | Implemented, unit-tested and live-verified |
 | Privacy tokens (`tctoken`), stanza acks, delivery receipts, retry receipts | Implemented, live-verified |
 | Group info and joined-group list (`w:g2`) | Implemented, live-verified |
@@ -174,6 +175,19 @@ participants are listed by the server in the group's addressing mode
 (`pn` or `lid`), with the alternate identity attached to each
 participant.
 
+LID to phone-number conversion is built in, no user code needed. The
+library learns LID/PN pairs automatically from incoming message
+alternates (`sender_lid` / `sender_pn`, `participant_lid` /
+`participant_pn`, `recipient_lid` / `recipient_pn`), from group
+metadata (`phone_number` / `lid` on each participant, harvested on
+every group send), and from USync results, then persists them in the
+signal store (format v3; v1/v2 files still load). Incoming messages
+carry the resolved `sender_pn` (and `sender_lid`) next to the wire
+`sender`, and `resolve_lid_to_pn(store, jid)` /
+`resolve_pn_to_lid(store, jid)` convert any JID from the cache
+(implementation: `resolve_lid_to_pn` at `protocol/lid_pn.goose`
+line 42).
+
 ### Connection model
 
 There is no background thread and no event loop inside the library. A
@@ -243,7 +257,9 @@ needed, consuming the one-time prekey), unpads, extracts text, saves the
 store, and sends the delivery receipt. It returns an `IncomingText`
 with fields `id`, `chat` (the group JID for group messages), `sender`
 (the participant for group messages), `timestamp`, `push_name`,
-`enc_type` (`"pkmsg"`, `"msg"`, or `"skmsg"`), `is_from_me`,
+`enc_type` (`"pkmsg"`, `"msg"`, or `"skmsg"`), `sender_pn` /
+`sender_lid` (the sender resolved through the automatic LID/PN
+cache, empty when unknown), `is_from_me`,
 `is_group`, `decrypted`, `has_image` / `image`, `has_sticker` /
 `sticker`, `has_audio` / `audio`, `has_quote` / `quoted`,
 `has_reaction` / `reaction`, `interactive_response` (the parsed
@@ -518,8 +534,8 @@ Not yet wired to the protocol; provided for API shape only.
 | `DeviceIdentity` | Noise/identity/signed-prekey keys, registration id, JID user, device id, LID user, account identity |
 | `new_device_identity() -> DeviceIdentity, bool` | Fresh unpaired identity |
 | `load_or_create_device_identity(path)`, `load_device_identity(path)`, `save_device_identity(path, device)` | Identity file persistence |
-| `SignalStore` | Sessions, prekeys, privacy tokens, sender keys |
-| `load_or_create_signal_store(path, store)`, `load_signal_store(path, store)`, `save_signal_store(path, store)` | Signal store file persistence (v2 write, v1+v2 read) |
+| `SignalStore` | Sessions, prekeys, privacy tokens, sender keys, LID/PN mappings |
+| `load_or_create_signal_store(path, store)`, `load_signal_store(path, store)`, `save_signal_store(path, store)` | Signal store file persistence (v3 write, v1+v2+v3 read) |
 | `signal_store_bytes(store)`, `signal_store_from_bytes(data, store)` | In-memory serialization |
 
 ### Connection, Noise, and requests (`protocol/transport.goose`, `noise.goose`, `request.goose`, `connection.goose`)
@@ -562,6 +578,10 @@ Not yet wired to the protocol; provided for API shape only.
 | `usync_users(transport, session, pending, ids, jids, want_info, store) -> UsyncUser[>..], bool` | LID mapping (`want_info`) and/or device lists |
 | `usync_find_user(users, jid) -> i64` | Index of a user in a USync result, or `-1` |
 | `UsyncUser { jid, lid, has_lid, devices, device_count }` | USync result entry |
+| `resolve_lid_to_pn(store, jid) -> JID, bool`, `resolve_pn_to_lid(store, jid) -> JID, bool` | Convert between LID and phone-number JIDs from the automatic cache (device preserved; a JID already in the target form passes through) |
+| `lid_pn_remember(store, lid, pn)`, `lid_pn_remember_pair(store, a, b)` | Record a LID/PN pair manually (either order for the pair form) |
+| `lid_pn_harvest_node(store, tree, node)`, `lid_pn_remember_group(store, info)`, `lid_pn_remember_usync(store, users)` | Learn pairs from a stanza, group metadata, or USync results (called automatically by receive, group send, and USync) |
+| `is_lid_jid(jid)`, `is_pn_jid(jid)`, `LidPnMapping { lid, pn }` | Predicates and the persisted mapping entry |
 
 ### Direct messages (`protocol/message_send.goose`, `message_receive.goose`)
 
@@ -719,6 +739,7 @@ goose-wa/
 │   ├── compression.goose   zlib inflate for compressed nodes
 │   ├── prekeys.goose       Prekey count/upload, bundle fetch
 │   ├── usync.goose         LID resolution and device lists
+│   ├── lid_pn.goose        Automatic LID to phone-number mapping cache
 │   ├── signal_session.goose  Signal sessions, X3DH, store contents
 │   ├── signal_message.goose  Signal message encrypt/decrypt, padding, waE2E text
 │   ├── retry_receipt.goose Answer retry receipts for sent group messages
@@ -739,7 +760,7 @@ goose-wa/
 ├── store/
 │   ├── device.goose        Device store kinds
 │   ├── identity.goose      Device identity persistence
-│   └── signal_store.goose  Signal store file format (v1 read, v2 write)
+│   └── signal_store.goose  Signal store file format (v1/v2 read, v3 write)
 ├── types/
 │   ├── jid.goose           JIDs and server constants
 │   └── message.goose       Message data types
@@ -788,7 +809,8 @@ WebP/audio headers and sticker/audio encrypt and protobuf
 (`sticker_audio_test`), sticker EXIF metadata and quoted reply /
 reaction protobuf (`quote_reaction_test`), and button/list params,
 interactive protobuf, click parse, and the biz node
-(`interactive_test`), all under `test/`.
+(`interactive_test`), and automatic LID/PN mapping, stanza harvest,
+and store persistence (`lid_pn_test`), all under `test/`.
 Example: `goose run test/codec_test.goose` (codec implementation:
 `codec_decode_nodes` at `protocol/codec/node_decode.goose` line 155)
 
@@ -829,7 +851,9 @@ libsignal.
 - **Addressing.** LID addressing is supported end to end: LID resolution
   over USync, `peer_recipient_pn` on LID direct messages,
   `addressing_mode="lid"` on LID groups, and alternate-identity mapping
-  on receive. Hosted devices are excluded from group sends.
+  on receive. Learned LID/PN pairs persist in the signal store, so
+  `sender_pn` resolves even when a later stanza carries no alternate.
+  Hosted devices are excluded from group sends.
 - **Receipts and acks.** Decrypted messages get a delivery receipt
   (`type="sender"` for own messages); undecryptable recognized messages
   get a retry receipt (key bundle included when a sender key is missing
