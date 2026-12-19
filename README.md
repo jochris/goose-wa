@@ -1,6 +1,6 @@
 # Goose WA
 
-A WhatsApp Web client library written in [Goose](https://goose-lang.dev),
+A WhatsApp Web client library written in [Goose](https://github.com/aardappel/goose),
 implementing the WhatsApp multi-device protocol from scratch: binary node codec,
 Noise handshake, pairing, Signal end-to-end encryption for direct messages,
 sender-key encryption for group messages, and encrypted media upload/download
