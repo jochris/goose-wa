@@ -71,7 +71,7 @@ fn new_wa_client(identity_path: u8[:]) -> WaClient, bool {
 
 fn new_wa_client_with_options(identity_path: u8[:],
                               options: ClientOptions) -> WaClient, bool {
-    var client = WaClient { device: empty_device_identity(), ids: RequestIds { prefix: "", counter: 0 } };
+    var client = WaClient { device: signal::empty_device_identity(), ids: RequestIds { prefix: "", counter: 0 } };
     client.options = options;
     if identity_path.len > 0 {
         client.identity_path = identity_path;
@@ -82,7 +82,7 @@ fn new_wa_client_with_options(identity_path: u8[:],
         config_with_identity_path(client.identity_path));
     client.store_path = store_path;
     var device, device_ok =
-        load_or_create_device_identity(client.identity_path);
+        signal::load_or_create_device_identity(client.identity_path);
     if !device_ok {
         client.last_error = "failed to load device identity";
         return client, false;
@@ -97,7 +97,7 @@ fn new_wa_client_with_options(identity_path: u8[:],
     wa_client_pending_nodes.head = 0;
     wa_client_pairing.active = false;
     wa_client_active = true;
-    if !load_or_create_signal_store(client.store_path, wa_client_store) {
+    if !signal::load_or_create_signal_store(client.store_path, wa_client_store) {
         client.last_error = "signal store is corrupt";
         return client, false;
     }
@@ -133,7 +133,7 @@ fn wa_client_own_jid(client: WaClient&) -> JID {
     return JID {
         user:   client.device.jid_user,
         device: client.device.device_id,
-        server: SERVER_USER,
+        server: signal::SERVER_USER,
     };
 }
 
@@ -141,7 +141,7 @@ fn wa_client_own_lid(client: WaClient&) -> JID {
     return JID {
         user:   client.device.lid_user,
         device: client.device.device_id,
-        server: SERVER_HIDDEN,
+        server: signal::SERVER_HIDDEN,
     };
 }
 
@@ -181,5 +181,5 @@ fn wa_client_require_connected(client: WaClient&) -> bool {
 
 fn wa_client_save_store(client: WaClient&) -> bool {
     if !wa_client_active { return false; }
-    return save_signal_store(client.store_path, wa_client_store);
+    return signal::save_signal_store(client.store_path, wa_client_store);
 }

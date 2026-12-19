@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn main() {
     let token_bytes, token_encoded = goose_wa::codec_encode_string("message");
@@ -97,8 +98,8 @@ fn main() {
         bytes:      [],
     };
     let dictionary_node_root =
-        goose_wa::binary_node_add(dictionary_node, -1, "replacement-token");
-    assert(goose_wa::binary_node_add_attribute(
+        signal::binary_node_add(dictionary_node, -1, "replacement-token");
+    assert(signal::binary_node_add_attribute(
         dictionary_node, dictionary_node_root, "custom-page-two", "custom-page-three"));
     let dictionary_node_bytes, dictionary_node_encoded =
         goose_wa::codec_encode_nodes_with_dictionary(
@@ -128,7 +129,7 @@ fn main() {
         user:       "jid-user",
         device:     16,
         integrator: 21,
-        server:     goose_wa::SERVER_INTEROP,
+        server:     signal::SERVER_INTEROP,
     };
     var dictionary_jid_tree = goose_wa::BinaryNodeTree {
         nodes:      [],
@@ -136,7 +137,7 @@ fn main() {
         bytes:      [],
     };
     let dictionary_jid_root =
-        goose_wa::binary_node_add(dictionary_jid_tree, -1, "message");
+        signal::binary_node_add(dictionary_jid_tree, -1, "message");
     assert(goose_wa::binary_node_add_jid_attribute(
         dictionary_jid_tree, dictionary_jid_root, "to", dictionary_jid));
     let dictionary_jid_bytes, dictionary_jid_encoded =
@@ -157,7 +158,7 @@ fn main() {
     assert(decoded_dictionary_jid_ok);
     assert(decoded_dictionary_jid.user == "jid-user");
     assert(decoded_dictionary_jid.integrator == 21);
-    assert(decoded_dictionary_jid.server == goose_wa::SERVER_INTEROP);
+    assert(decoded_dictionary_jid.server == signal::SERVER_INTEROP);
     let custom_missing, custom_missing_end, custom_missing_ok =
         goose_wa::codec_decode_string_with_dictionary(
             last_dictionary, 0, runtime_dictionary);
@@ -209,7 +210,7 @@ fn main() {
     assert(first_dictionary_text == "read-self");
 
     let standard_jid, standard_jid_ok =
-        goose_wa::parse_jid("62812345@s.whatsapp.net");
+        signal::parse_jid("62812345@s.whatsapp.net");
     assert(standard_jid_ok);
     let standard_jid_bytes, standard_jid_encoded =
         goose_wa::codec_encode_jid(standard_jid);
@@ -222,42 +223,42 @@ fn main() {
         goose_wa::codec_decode_jid(standard_jid_bytes, 0);
     assert(standard_jid_decoded && standard_jid_end == standard_jid_bytes.len);
     assert(decoded_standard_jid.jid_string() == "62812345@s.whatsapp.net");
-    let domain_jid, domain_jid_ok = goose_wa::parse_jid("g.us");
+    let domain_jid, domain_jid_ok = signal::parse_jid("g.us");
     assert(domain_jid_ok);
     let domain_jid_bytes, domain_jid_encoded =
         goose_wa::codec_encode_jid(domain_jid);
     assert(domain_jid_encoded && domain_jid_bytes[0] == goose_wa::CODEC_JID_PAIR);
-    assert(domain_jid_bytes[1] == goose_wa::CODEC_LIST_EMPTY);
+    assert(domain_jid_bytes[1] == signal::CODEC_LIST_EMPTY);
     let decoded_domain_jid, domain_jid_end, domain_jid_decoded =
         goose_wa::codec_decode_jid(domain_jid_bytes, 0);
     assert(domain_jid_decoded && domain_jid_end == domain_jid_bytes.len);
     assert(decoded_domain_jid.user.len == 0 && decoded_domain_jid.server == "g.us");
 
-    let ad_jid = goose_wa::new_ad_jid("user", goose_wa::AGENT_LID, 12);
+    let ad_jid = signal::new_ad_jid("user", signal::AGENT_LID, 12);
     let ad_jid_bytes, ad_jid_encoded = goose_wa::codec_encode_jid(ad_jid);
     assert(ad_jid_encoded && ad_jid_bytes[0] == goose_wa::CODEC_AD_JID);
-    assert(ad_jid_bytes[1] == goose_wa::AGENT_LID && ad_jid_bytes[2] == 12);
+    assert(ad_jid_bytes[1] == signal::AGENT_LID && ad_jid_bytes[2] == 12);
     let decoded_ad_jid, ad_jid_end, ad_jid_decoded =
         goose_wa::codec_decode_jid(ad_jid_bytes, 0);
     assert(ad_jid_decoded && ad_jid_end == ad_jid_bytes.len);
     assert(decoded_ad_jid.user == "user" && decoded_ad_jid.device == 12);
-    assert(decoded_ad_jid.server == goose_wa::SERVER_HIDDEN);
-    assert(decoded_ad_jid.actual_agent() == goose_wa::AGENT_LID);
+    assert(decoded_ad_jid.server == signal::SERVER_HIDDEN);
+    assert(decoded_ad_jid.actual_agent() == signal::AGENT_LID);
 
-    let hosted_jid = goose_wa::new_ad_jid("user", goose_wa::AGENT_HOSTED, 0);
+    let hosted_jid = signal::new_ad_jid("user", signal::AGENT_HOSTED, 0);
     let hosted_jid_bytes, hosted_jid_encoded =
         goose_wa::codec_encode_jid(hosted_jid);
     assert(hosted_jid_encoded && hosted_jid_bytes[0] == goose_wa::CODEC_AD_JID);
     let decoded_hosted_jid, hosted_jid_end, hosted_jid_decoded =
         goose_wa::codec_decode_jid(hosted_jid_bytes, 0);
     assert(hosted_jid_decoded && hosted_jid_end == hosted_jid_bytes.len);
-    assert(decoded_hosted_jid.server == goose_wa::SERVER_HOSTED);
-    assert(decoded_hosted_jid.actual_agent() == goose_wa::AGENT_HOSTED);
+    assert(decoded_hosted_jid.server == signal::SERVER_HOSTED);
+    assert(decoded_hosted_jid.actual_agent() == signal::AGENT_HOSTED);
 
     let messenger_jid = goose_wa::JID {
         user:   "12345",
         device: 258,
-        server: goose_wa::SERVER_MESSENGER,
+        server: signal::SERVER_MESSENGER,
     };
     let messenger_jid_bytes, messenger_jid_encoded =
         goose_wa::codec_encode_jid(messenger_jid);
@@ -272,13 +273,13 @@ fn main() {
     assert(messenger_jid_decoded && messenger_jid_end == messenger_jid_bytes.len);
     assert(decoded_messenger_jid.user == "12345" &&
            decoded_messenger_jid.device == 258);
-    assert(decoded_messenger_jid.server == goose_wa::SERVER_MESSENGER);
+    assert(decoded_messenger_jid.server == signal::SERVER_MESSENGER);
 
     let interop_jid = goose_wa::JID {
         user:       "abc",
         device:     258,
         integrator: 772,
-        server:     goose_wa::SERVER_INTEROP,
+        server:     signal::SERVER_INTEROP,
     };
     let interop_jid_bytes, interop_jid_encoded =
         goose_wa::codec_encode_jid(interop_jid);
@@ -288,10 +289,10 @@ fn main() {
     assert(interop_jid_decoded && interop_jid_end == interop_jid_bytes.len);
     assert(decoded_interop_jid.user == "abc" && decoded_interop_jid.device == 258);
     assert(decoded_interop_jid.integrator == 772);
-    assert(decoded_interop_jid.server == goose_wa::SERVER_INTEROP);
+    assert(decoded_interop_jid.server == signal::SERVER_INTEROP);
 
     let oversized_ad, oversized_ad_ok =
-        goose_wa::codec_encode_jid(goose_wa::with_device(ad_jid, 256));
+        goose_wa::codec_encode_jid(signal::with_device(ad_jid, 256));
     assert(!oversized_ad_ok && oversized_ad.len == 0);
 
     var tree = goose_wa::BinaryNodeTree {
@@ -299,18 +300,18 @@ fn main() {
         attributes: [],
         bytes:      [],
     };
-    let root = goose_wa::binary_node_add(tree, -1, "message");
+    let root = signal::binary_node_add(tree, -1, "message");
     assert(root == 0);
-    assert(goose_wa::binary_node_add_attribute(tree, root, "to", "62812345"));
-    let meta = goose_wa::binary_node_add(tree, root, "meta");
+    assert(signal::binary_node_add_attribute(tree, root, "to", "62812345"));
+    let meta = signal::binary_node_add(tree, root, "meta");
     assert(meta == 1);
-    assert(goose_wa::binary_node_add_attribute(tree, meta, "state", "active"));
-    let value = goose_wa::binary_node_add(tree, meta, "value");
+    assert(signal::binary_node_add_attribute(tree, meta, "state", "active"));
+    let value = signal::binary_node_add(tree, meta, "value");
     assert(value == 2);
-    assert(goose_wa::binary_node_set_content(tree, value, "ready"));
-    let body = goose_wa::binary_node_add(tree, root, "body");
+    assert(signal::binary_node_set_content(tree, value, "ready"));
+    let body = signal::binary_node_add(tree, root, "body");
     assert(body == 3);
-    assert(goose_wa::binary_node_set_content(tree, body, "Hello!"));
+    assert(signal::binary_node_set_content(tree, body, "Hello!"));
 
     let node_bytes, nodes_encoded = goose_wa::codec_encode_nodes(tree);
     assert(nodes_encoded);
@@ -353,8 +354,8 @@ fn main() {
         attributes: [],
         bytes:      [],
     };
-    let empty_root = goose_wa::binary_node_add(empty_children_tree, -1, "message");
-    assert(goose_wa::binary_node_mark_children(empty_children_tree, empty_root));
+    let empty_root = signal::binary_node_add(empty_children_tree, -1, "message");
+    assert(signal::binary_node_mark_children(empty_children_tree, empty_root));
     let empty_children_bytes, empty_children_encoded =
         goose_wa::codec_encode_nodes(empty_children_tree);
     assert(empty_children_encoded);
@@ -375,7 +376,7 @@ fn main() {
         bytes:      [],
     };
     let jid_attribute_root =
-        goose_wa::binary_node_add(jid_attribute_tree, -1, "message");
+        signal::binary_node_add(jid_attribute_tree, -1, "message");
     assert(goose_wa::binary_node_add_jid_attribute(
         jid_attribute_tree, jid_attribute_root, "to", ad_jid));
     let jid_attribute_bytes, jid_attribute_encoded =
@@ -394,7 +395,7 @@ fn main() {
         goose_wa::binary_node_jid_attribute(jid_attribute_decoded, 0, 0);
     assert(decoded_attribute_jid_ok);
     assert(decoded_attribute_jid.user == "user" &&
-           decoded_attribute_jid.actual_agent() == goose_wa::AGENT_LID);
+           decoded_attribute_jid.actual_agent() == signal::AGENT_LID);
 
     var interop_attribute_tree = goose_wa::BinaryNodeTree {
         nodes:      [],
@@ -402,7 +403,7 @@ fn main() {
         bytes:      [],
     };
     let interop_attribute_root =
-        goose_wa::binary_node_add(interop_attribute_tree, -1, "message");
+        signal::binary_node_add(interop_attribute_tree, -1, "message");
     assert(goose_wa::binary_node_add_jid_attribute(
         interop_attribute_tree, interop_attribute_root, "to", interop_jid));
     let interop_attribute_bytes, interop_attribute_encoded =
@@ -423,15 +424,15 @@ fn main() {
     assert(decoded_interop_attribute_ok);
     assert(decoded_interop_attribute.device == 258);
     assert(decoded_interop_attribute.integrator == 772);
-    assert(decoded_interop_attribute.server == goose_wa::SERVER_INTEROP);
+    assert(decoded_interop_attribute.server == signal::SERVER_INTEROP);
 
     var wide_tree = goose_wa::BinaryNodeTree {
         nodes:      [],
         attributes: [],
         bytes:      [],
     };
-    let wide_root = goose_wa::binary_node_add(wide_tree, -1, "message");
-    for i in 256 { assert(goose_wa::binary_node_add(wide_tree, wide_root, "item") >= 0); }
+    let wide_root = signal::binary_node_add(wide_tree, -1, "message");
+    for i in 256 { assert(signal::binary_node_add(wide_tree, wide_root, "item") >= 0); }
     let wide_bytes, wide_encoded = goose_wa::codec_encode_nodes(wide_tree);
     assert(wide_encoded && wide_bytes[3] == goose_wa::CODEC_LIST_16);
     var wide_decoded = goose_wa::BinaryNodeTree {

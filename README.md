@@ -2,9 +2,11 @@
 
 A WhatsApp Web client library written in [Goose](https://github.com/aardappel/goose),
 implementing the WhatsApp multi-device protocol from scratch: binary node codec,
-Noise handshake, pairing, Signal end-to-end encryption for direct messages,
-sender-key encryption for group messages, and encrypted media upload/download
-(image, sticker, audio, document, and video).
+Noise handshake, pairing, and encrypted media upload/download
+(image, sticker, audio, document, and video). Signal end-to-end encryption
+for direct messages and sender-key encryption for group messages come from
+the [signal](https://github.com/jochris/signal) package, imported as a Goose
+package dependency instead of being copied into this repository.
 
 > **Status: alpha.** The protocol core works end to end against `web.whatsapp.com` (pairing,
 > reconnect login, direct text messages, and group text and media messages), but
@@ -95,10 +97,19 @@ The library is developed and tested on Linux x86-64.
 
 ## Install
 
-There is no package registry entry yet; clone `https://github.com/jochris/goose-wa.git` and use the repository
-directly. Import it from a Goose program by relative path, for example `import goose_wa from "../goose-wa/";` from
-a sibling directory. Programs inside this repository (see `examples/`) import it as `import goose_wa from "../";`.
-Everything public lives in the single `goose_wa` namespace.
+Goose packages are declared in the program's root file, with no registry in
+between. Declare this library and its `signal` dependency there, pinned to a
+commit: `import goose_wa from "jochris/goose-wa@main";` together with
+`import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";`.
+Only the root file declares packages, so every program using goose-wa needs
+both lines; the compiler fetches each package from GitHub into `~/.goose/pkg`
+on first use. Programs inside this repository (see `examples/` and `test/`)
+import the library as `import goose_wa from "../";` and declare `signal` the
+same pinned way. WhatsApp-facing API lives in the `goose_wa` namespace;
+Signal, crypto, JID, binary-node, and protobuf primitives live in the
+`signal` namespace, with their types re-exported as aliases in
+`types/signal.goose` so `goose_wa::SignalStore`, `goose_wa::JID`, and
+`goose_wa::BinaryNodeTree` are the same types as their `signal::` forms.
 
 ## Quickstart
 
@@ -120,7 +131,7 @@ and the signal store lives next to it as `goose-wa-device.bin.signal.bin`.
    messages; `--dry-run` only logs in, checks prekeys and the recipient device list, and
    listens.
    - Example: `goose run examples/message.goose -- 6281234567890 goose-wa-device.bin 180`
-   - Implementation: `send_text_message` at `protocol/message/message_send.goose` line 119, `handle_incoming_message` at `protocol/message/message_receive.goose` line 262.
+   - Implementation: `send_text_message` at `protocol/message/message_send.goose` line 119, `handle_incoming_message` at `protocol/message/message_receive.goose` line 200.
 3. **Groups: list, send, listen.** Lists joined groups (`--list`), sends one test
    text message to a group (`--send <group-jid>`), or just listens, decrypting direct and group
    messages.
@@ -158,12 +169,12 @@ Two files hold all persistent state, and both are credentials:
 
 - **Device identity** (`goose-wa-device.bin` in the examples): noise, identity, and signed-prekey
   key pairs, registration id, the assigned JID user and device id, the account
-  LID, and the account identity blob. Created by `load_or_create_device_identity`, updated after pairing and
+  LID, and the account identity blob. Created by `signal::load_or_create_device_identity`, updated after pairing and
   login.
 - **Signal store** (`<identity-file>.signal.bin`): Signal sessions, one-time prekeys, privacy tokens, and
   group sender keys, in a flat binary format (currently version 3; version 1 and
-  2 files still load and are upgraded on the next save). Managed with `load_or_create_signal_store` / `save_signal_store`,
-  inspected and pruned through the `store_*` helpers in `store/session.goose`, `store/prekey.goose`, `store/sender_key.goose`, and `store/lid_cache.goose`, and
+  2 files still load and are upgraded on the next save). Managed with `signal::load_or_create_signal_store` / `signal::save_signal_store`,
+  inspected and pruned through the `signal::store_*` helpers and the local LID-cache helpers in `store/lid_cache.goose`, and
   backed up together with the identity as one checksummed file through `store/backup.goose` (`store_backup_bytes`
   at line 25). A backup file is a full credential, exactly like the two files it
   bundles.
@@ -180,8 +191,8 @@ receive function has run.
 ### JIDs
 
 `JID` is `{ user, raw_agent, device, integrator, server }`. Servers in use include `s.whatsapp.net` (phone-number users), `lid` (hidden/LID
-users), `g.us` (groups), `broadcast`, `newsletter`, and the hosted variants. Helpers: `new_user_jid`, `new_jid`, `new_group_jid`,
-`new_ad_jid`, `parse_jid`, `jid_string`, `ad_string`, `to_non_ad`, `with_device`, `actual_agent`, `signal_address_user`.
+users), `g.us` (groups), `broadcast`, `newsletter`, and the hosted variants. Helpers live in the signal package: `signal::new_user_jid`, `signal::new_jid`, `signal::new_group_jid`,
+`signal::new_ad_jid`, `signal::parse_jid`, `signal::jid_string`, `signal::ad_string`, `signal::to_non_ad`, `signal::with_device`, `signal::actual_agent`, `signal::signal_address_user`.
 
 WhatsApp increasingly addresses users by LID instead of phone number. The send
 paths resolve LIDs over USync and encrypt to LID Signal addresses when known;
@@ -485,16 +496,16 @@ namespace but may change without notice.
 [Identity and stores](#identity-and-stores-store) ·
 [Connection and Noise](#connection-noise-and-requests-protocoltransport) ·
 [Pairing](#pairing-pairing) ·
-[Prekeys and USync](#prekeys-and-usync-protocolcryptoprekeysgoose-protocolidentityusyncgoose) ·
+[Prekeys and USync](#prekeys-and-usync-protocoltransportprekeysgoose-protocolidentityusyncgoose) ·
 [Direct messages](#direct-messages-protocolmessagemessage_sendgoose-protocolmessagemessage_receivegoose) ·
-[Groups and sender keys](#groups-and-sender-keys-protocolgroup-protocolcryptosender_keygoose) ·
+[Groups and sender keys](#groups-and-sender-keys-protocolgroup-signal-package) ·
 [Image media](#image-media-protocolmediamediagoose-protocolmediagroup_mediagoose-protocolmediahttp_clientgoose) ·
 [Sticker and audio media](#sticker-and-audio-media-protocolmedia) ·
 [Document and video media](#document-and-video-media-protocolmediadocument_videogoose-protocolmediadocument_video_sendgoose) ·
 [Quoted replies and reactions](#quoted-replies-and-reactions-protocolmessagequote_reactiongoose) ·
 [Interactive buttons and lists](#interactive-buttons-and-lists-protocolmessageinteractivegoose) ·
-[Binary nodes and codec](#binary-nodes-and-codec-protocolcodec-protocolcodecnode_querygoose-goose_wagoose) ·
-[Signal and crypto](#signal-and-crypto-primitives-protocolcrypto-protocolcodecprotobufgoose)
+[Binary nodes and codec](#binary-nodes-and-codec-protocolcodec-goose_wagoose-signal-package) ·
+[Signal and crypto](#signal-and-crypto-primitives-signal-package)
 
 ### Config and version (`config.goose`)
 
@@ -584,14 +595,14 @@ process. Methods are plain functions taking `client: WaClient&` first, callable 
 
 | Function / type | Notes |
 | --- | --- |
-| `JID { user, raw_agent, device, integrator, server }` | Core address type |
-| `new_user_jid(phone)`, `new_jid(user, server)`, `new_group_jid(id)`, `new_ad_jid(user, agent, device)` | Constructors |
-| `parse_jid(text) -> JID, bool` | Parses `user@server`, `user:device@server`, `user.agent:device@server` |
-| `jid_string(jid)`, `ad_string(jid)` | Formatting (`ad_string` always includes agent and device) |
-| `to_non_ad(jid)`, `with_device(jid, device)`, `actual_agent(jid)` | Normalization helpers |
-| `signal_address_user(jid)` | Signal address username (`user` or `user_agent`) |
-| `is_empty(jid)`, `is_broadcast_list(jid)` | Predicates |
-| `SERVER_USER`, `SERVER_HIDDEN`, `SERVER_GROUP`, `SERVER_BROADCAST`, `SERVER_NEWSLETTER`, `SERVER_HOSTED`, `SERVER_HOSTED_LID`, … | Server constants |
+| `JID { user, raw_agent, device, integrator, server }` | Core address type (alias of `signal::JID`, see `types/signal.goose`) |
+| `signal::new_user_jid(phone)`, `signal::new_jid(user, server)`, `signal::new_group_jid(id)`, `signal::new_ad_jid(user, agent, device)` | Constructors (signal package) |
+| `signal::parse_jid(text) -> JID, bool` | Parses `user@server`, `user:device@server`, `user.agent:device@server` |
+| `signal::jid_string(jid)`, `signal::ad_string(jid)` | Formatting (`ad_string` always includes agent and device) |
+| `signal::to_non_ad(jid)`, `signal::with_device(jid, device)`, `signal::actual_agent(jid)` | Normalization helpers |
+| `signal::signal_address_user(jid)` | Signal address username (`user` or `user_agent`) |
+| `signal::is_empty(jid)`, `signal::is_broadcast_list(jid)` | Predicates |
+| `signal::SERVER_USER`, `signal::SERVER_HIDDEN`, `signal::SERVER_GROUP`, `signal::SERVER_BROADCAST`, `signal::SERVER_NEWSLETTER`, `signal::SERVER_HOSTED`, `signal::SERVER_HOSTED_LID`, … | Server constants (signal package) |
 | `MessageKind`, `TextMessage`, `MessageInfo`, `text_message(text)`, `text_message_info(...)`, `message_kind_name(kind)`, `incoming_message_kind(message)` | Message data types (`types/message.goose`) |
 | `ChatKind`, `ChatInfo`, `chat_kind(jid)`, `chat_kind_name(kind)`, `is_direct_chat(jid)`, `is_group_chat(jid)`, `chat_info(jid, name)` | Chat classification: direct, group, broadcast, newsletter, status (`types/chat.goose`) |
 | `MediaKind`, `MediaDescriptor`, `media_kind_name(kind)`, `media_kind_from_mimetype(mimetype)`, `incoming_media_kind(message)`, `incoming_media_descriptor(message)` | Unified media kind/descriptor across image, sticker, audio, voice, document, video (`types/media.goose`) |
@@ -605,15 +616,15 @@ process. Methods are plain functions taking `client: WaClient&` first, callable 
 | Function / type | Notes |
 | --- | --- |
 | `DeviceIdentity` | Noise/identity/signed-prekey keys, registration id, JID user, device id, LID user, account identity |
-| `new_device_identity() -> DeviceIdentity, bool` | Fresh unpaired identity |
-| `load_or_create_device_identity(path)`, `load_device_identity(path)`, `save_device_identity(path, device)` | Identity file persistence |
+| `signal::new_device_identity() -> DeviceIdentity, bool` | Fresh unpaired identity |
+| `signal::load_or_create_device_identity(path)`, `signal::load_device_identity(path)`, `signal::save_device_identity(path, device)` | Identity file persistence (signal package) |
 | `SignalStore` | Sessions, prekeys, privacy tokens, sender keys, LID/PN mappings |
-| `load_or_create_signal_store(path, store)`, `load_signal_store(path, store)`, `save_signal_store(path, store)` | Signal store file persistence (v3 write, v1+v2+v3 read) |
-| `signal_store_bytes(store)`, `signal_store_from_bytes(data, store)` | In-memory serialization |
-| `store_stats(store) -> StoreStats`, `store_clear_all(store) -> StoreStats` | Counts per section; wipe every section (`store/session.goose`) |
-| `store_session_count/has_session/delete_session/delete_sessions_for_user/prune_unestablished_sessions/clear_sessions(store, ...)` | Signal session management |
-| `store_prekey_count/ready_prekey_count/uploaded_prekey_count/generate_prekeys/has_prekey/delete_prekey/mark_prekey_uploaded/prune_uploaded_prekeys/clear_prekeys(store, ...)` | One-time prekey management (`store/prekey.goose`) |
-| `store_sender_key_count/has_sender_key/delete_sender_key/clear_sender_keys_for_group/clear_sender_keys(store, ...)` | Group sender-key management (`store/sender_key.goose`) |
+| `signal::load_or_create_signal_store(path, store)`, `signal::load_signal_store(path, store)`, `signal::save_signal_store(path, store)` | Signal store file persistence (v3 write, v1+v2+v3 read; signal package) |
+| `signal::signal_store_bytes(store)`, `signal::signal_store_from_bytes(data, store)` | In-memory serialization |
+| `signal::store_stats(store) -> StoreStats`, `signal::store_clear_all(store) -> StoreStats` | Counts per section; wipe every section (signal package) |
+| `signal::store_session_count/has_session/delete_session/delete_sessions_for_user/prune_unestablished_sessions/clear_sessions(store, ...)` | Signal session management |
+| `signal::store_prekey_count/ready_prekey_count/uploaded_prekey_count/generate_prekeys/has_prekey/delete_prekey/mark_prekey_uploaded/prune_uploaded_prekeys/clear_prekeys(store, ...)` | One-time prekey management |
+| `signal::store_sender_key_count/has_sender_key/delete_sender_key/clear_sender_keys_for_group/clear_sender_keys(store, ...)` | Group sender-key management |
 | `store_lid_mapping_count/remember_lid_pn/forget_lid/forget_pn/clear_lid_mappings(store, ...)` | LID/PN cache management (`store/lid_cache.goose`) |
 | `store_backup_bytes(device, store)`, `store_backup_from_bytes(data, device, store)` | Checksummed identity+store bundle (`GWBAK` v1, SHA-256 trailer) |
 | `save_store_backup(path, device, store)`, `load_store_backup(path, device, store)` | Backup file persistence |
@@ -657,13 +668,13 @@ process. Methods are plain functions taking `client: WaClient&` first, callable 
 | `device_clear_pairing(device) -> bool`, `pairing_clear_state(pairing, qr)` | Forget the pairing locally (fresh ADV secret) and clear pairing state |
 | `pair_phone_request(phone, ...)`, `PairPhoneRequest`, `PairPhoneResult`, `PairClientType` | Pairing request types |
 
-### Prekeys and USync (`protocol/crypto/prekeys.goose`, `protocol/identity/usync.goose`)
+### Prekeys and USync (`protocol/transport/prekeys.goose`, `protocol/identity/usync.goose`)
 
 | Function / type | Notes |
 | --- | --- |
 | `get_server_prekey_count(transport, session, pending, ids) -> i64, bool` | One-time prekeys left on the server |
 | `upload_prekeys(transport, session, pending, ids, device, store, store_path, count) -> bool` | Generate and upload prekeys |
-| `WANTED_PREKEY_COUNT` (50), `MIN_PREKEY_COUNT` (5) | Top-up thresholds used by the examples |
+| `signal::WANTED_PREKEY_COUNT` (50), `signal::MIN_PREKEY_COUNT` (5) | Top-up thresholds used by the examples |
 | `fetch_prekey_bundles(transport, session, pending, ids, devices) -> BundleResult[>..], bool` | Fetch bundles (consumes one prekey per device server-side) |
 | `usync_users(transport, session, pending, ids, jids, want_info, store) -> UsyncUser[>..], bool` | LID mapping (`want_info`) and/or device lists |
 | `usync_find_user(users, jid) -> i64` | Index of a user in a USync result, or `-1` |
@@ -685,9 +696,9 @@ process. Methods are plain functions taking `client: WaClient&` first, callable 
 | `send_retry_receipt(transport, session, device, store, store_path, tree, retry_count, include_keys) -> bool` | Ask the sender to resend an undecryptable message |
 | `send_presence_available(transport, session, name) -> bool` | Announce presence |
 | `handle_privacy_token_notification(store, tree) -> i64` | Store privacy tokens from a notification; returns how many |
-| `decrypt_enc_node(store, device, sender, enc_type, content) -> u8[>..], bool` | Decrypt one `pkmsg`/`msg` payload (padded plaintext) |
+| `signal::decrypt_enc_node(store, device, sender, enc_type, content) -> u8[>..], bool` | Decrypt one `pkmsg`/`msg` payload (padded plaintext; signal package) |
 
-### Groups and sender keys (`protocol/group/`, `protocol/crypto/sender_key.goose`)
+### Groups and sender keys (`protocol/group/`, signal package)
 
 | Function / type | Notes |
 | --- | --- |
@@ -699,13 +710,13 @@ process. Methods are plain functions taking `client: WaClient&` first, callable 
 | `GroupInfo`, `JoinedGroup`, `SendGroupResult` | Result types (see above) |
 | `parse_group_node(tree, node, info) -> bool` | Parse a `<group>` node |
 | `participant_list_hash(devices) -> u8[>..]` | The `phash` value for a device list |
-| `sender_key_ensure_own(store, group, own) -> i64` | Create our sender key for a group if needed; record index |
-| `sender_key_distribution_bytes(state) -> u8[>..]` | Serialized distribution message for a state |
-| `wa_sender_key_distribution_bytes(group, axolotl) -> u8[>..]` | Wrap it in a waE2E message |
-| `wa_parse_sender_key_distribution(data) -> u8[>..], u8[>..], bool` | Extract distribution bytes and group id from a decrypted message |
-| `sender_key_process_distribution(store, group, sender, data) -> bool` | Store an incoming distribution message |
-| `sender_key_encrypt(store, group, own, padded) -> u8[>..], bool` | Encrypt padded plaintext; signed `SenderKeyMessage` bytes |
-| `sender_key_decrypt(store, group, sender, content) -> u8[>..], bool` | Verify and decrypt an `skmsg` payload (padded plaintext) |
+| `signal::sender_key_ensure_own(store, group, own) -> i64` | Create our sender key for a group if needed; record index |
+| `signal::sender_key_distribution_bytes(state) -> u8[>..]` | Serialized distribution message for a state |
+| `signal::wa_sender_key_distribution_bytes(group, axolotl) -> u8[>..]` | Wrap it in a waE2E message |
+| `signal::wa_parse_sender_key_distribution(data) -> u8[>..], u8[>..], bool` | Extract distribution bytes and group id from a decrypted message |
+| `signal::sender_key_process_distribution(store, group, sender, data) -> bool` | Store an incoming distribution message |
+| `signal::sender_key_encrypt(store, group, own, padded) -> u8[>..], bool` | Encrypt padded plaintext; signed `SenderKeyMessage` bytes |
+| `signal::sender_key_decrypt(store, group, sender, content) -> u8[>..], bool` | Verify and decrypt an `skmsg` payload (padded plaintext) |
 | `SenderKeyRecord`, `SenderKeyState` | Persisted sender-key state (in `SignalStore.sender_keys`) |
 
 ### Image media (`protocol/media/media.goose`, `protocol/media/group_media.goose`, `protocol/media/http_client.goose`)
@@ -787,35 +798,48 @@ process. Methods are plain functions taking `client: WaClient&` first, callable 
 | `wa_interactive_message_bytes(body, footer, buttons)`, `add_native_flow_biz_node(tree, root)` | Build the waE2E protobuf and the companion biz node |
 | `InteractiveButton`, `ListRow`, `ListSection`, `InteractiveResponse` | Button/list descriptors and parsed click |
 
-### Binary nodes and codec (`protocol/codec/`, `protocol/codec/node_query.goose`, `goose_wa.goose`)
+### Binary nodes and codec (`protocol/codec/`, `goose_wa.goose`, signal package)
 
 | Function / type | Notes |
 | --- | --- |
-| `BinaryNodeTree` | Decoded/encodable node tree (flat node/attribute arrays over one byte buffer) |
-| `binary_node_add(tree, parent, tag) -> i64` | Add a node; returns its index (`parent = -1` for the root) |
-| `binary_node_add_attribute(tree, node, key, value) -> bool` | String attribute |
+| `BinaryNodeTree` | Decoded/encodable node tree (flat node/attribute arrays over one byte buffer; alias of `signal::BinaryNodeTree`) |
+| `signal::binary_node_add(tree, parent, tag) -> i64` | Add a node; returns its index (`parent = -1` for the root) |
+| `signal::binary_node_add_attribute(tree, node, key, value) -> bool` | String attribute |
 | `binary_node_add_jid_attribute(tree, node, key, jid) -> bool` | JID attribute |
-| `binary_node_set_content(tree, node, content) -> bool` | Byte content (leaf nodes only) |
-| `node_tag(tree, node)`, `node_content(tree, node)`, `node_attribute(tree, node, key)`, `node_jid_attribute(tree, node, key)` | Read helpers |
-| `node_child(tree, parent, tag) -> i64`, `node_children(tree, parent) -> i64[>..]` | Child lookup |
-| `node_describe(tree, node)`, `node_tree_string(tree)` | Human-readable rendering for logs |
+| `signal::binary_node_set_content(tree, node, content) -> bool` | Byte content (leaf nodes only) |
+| `signal::node_tag(tree, node)`, `signal::node_content(tree, node)`, `signal::node_attribute(tree, node, key)`, `signal::node_jid_attribute(tree, node, key)` | Read helpers (signal package) |
+| `signal::node_child(tree, parent, tag) -> i64`, `signal::node_children(tree, parent) -> i64[>..]` | Child lookup |
+| `signal::node_describe(tree, node)`, `node_tree_string(tree)` | Human-readable rendering for logs |
 | `codec_encode_nodes(tree) -> u8[>..], bool`, `codec_decode_nodes(data, at, tree) -> i64, bool` | Binary node encode/decode (dictionary v3) |
 | `codec_encode_string(value)`, `codec_decode_string(data, at)` | Binary string encode/decode |
 | `codec_encode_jid(jid)`, `codec_decode_jid(data, at)` | JID encode/decode |
 | `CodecTokenDictionary`, `codec_dictionary_add/lookup/index`, `codec_*_with_dictionary` | Runtime dictionary variants, for experiments |
 
-### Signal and crypto primitives (`protocol/crypto/`, `protocol/codec/protobuf.goose`)
+### Signal and crypto primitives (signal package)
 
-Lower-level building blocks, exposed for tests and advanced use: `signal_process_bundle`, `signal_process_prekey_message`, `signal_encrypt`,
-`signal_decrypt_message`, `signal_has_session`, `signal_generate_prekeys`, `wa_pad_message` / `wa_unpad_message`, `wa_text_message_bytes`, `wa_parse_text_message`, `KeyPair`, `new_key_pair`, `key_pair_from_private`, `x25519`, `xeddsa_sign`, `xeddsa_verify`, `sha256`,
-`sha512`, `hmac_sha256`, `hkdf_sha256`, `aes_gcm_encrypt/decrypt`, `aes_cbc_encrypt/decrypt`, `aes_ctr_xor`, `proto_field_bytes`, `proto_field_varint`, `proto_find_bytes`, `proto_find_varint`.
+These live in the [signal](https://github.com/jochris/signal) package and are
+called through its namespace; only their types are re-exported here as
+aliases (`types/signal.goose`). Lower-level building blocks, exposed for
+tests and advanced use: `signal::signal_process_bundle`,
+`signal::signal_process_prekey_message`, `signal::signal_encrypt`,
+`signal::signal_decrypt_message`, `signal::signal_has_session`,
+`signal::signal_generate_prekeys`, `signal::wa_pad_message` /
+`signal::wa_unpad_message`, `signal::wa_text_message_bytes`,
+`signal::wa_parse_text_message`, `KeyPair`, `signal::new_key_pair`,
+`signal::key_pair_from_private`, `signal::x25519`, `signal::xeddsa_sign`,
+`signal::xeddsa_verify`, `signal::sha256`, `signal::sha512`,
+`signal::hmac_sha256`, `signal::hkdf_sha256`,
+`signal::aes_gcm_encrypt/decrypt`, `signal::aes_cbc_encrypt/decrypt`,
+`signal::aes_ctr_xor`, `signal::proto_field_bytes`,
+`signal::proto_field_varint`, `signal::proto_find_bytes`,
+`signal::proto_find_varint`.
 
 ## Project structure
 
 ```text
 goose-wa/
 ├── README.md               This document
-├── goose_wa.goose          Package entry point; imports every module
+├── goose_wa.goose          Package entry point; declares the signal dependency, imports every module
 ├── config.goose            Library version and internal config defaults
 ├── errors.goose            Typed WaError/ErrorKind, message classification
 ├── logger.goose            Leveled logger, off by default, config-driven
@@ -826,19 +850,13 @@ goose-wa/
 │   ├── code.goose, qr.goose, wait.goose
 │   └── logout.goose, types.goose
 ├── protocol/
-│   ├── codec/              Binary string/node codec, token dictionaries, protobuf, compression
-│   │   ├── jid.goose
-│   │   ├── node.goose, node_decode.goose, node_encode.goose, node_query.goose
+│   ├── codec/              Binary string/node codec, token dictionaries, compression
+│   │   ├── jid.goose, node_decode.goose, node_encode.goose
 │   │   ├── string.goose, string_decode.goose
-│   │   ├── token.goose, token_single.goose, token_double.goose
-│   │   └── protobuf.goose, compression.goose
-│   ├── transport/          WebSocket/TLS, Noise handshake, connection, IQ requests
-│   │   ├── transport.goose, noise.goose
+│   │   └── token.goose, token_single.goose, token_double.goose, compression.goose
+│   ├── transport/          WebSocket/TLS, Noise handshake, connection, IQ requests, prekey transport
+│   │   ├── transport.goose, noise.goose, prekeys.goose
 │   │   └── connection.goose, request.goose
-│   ├── crypto/             Curve25519/XEdDSA, Signal sessions/messages, sender keys, prekeys
-│   │   ├── crypto.goose, prekeys.goose
-│   │   ├── signal_session.goose, signal_message.goose
-│   │   └── sender_key.goose
 │   ├── message/            Direct messages, quoted replies, reactions, interactive buttons/lists
 │   │   ├── message_send.goose, message_receive.goose
 │   │   └── quote_reaction.goose, interactive.goose
@@ -853,15 +871,10 @@ goose-wa/
 │       └── lid_pn.goose, usync.goose
 ├── store/
 │   ├── device.goose        Device store kinds
-│   ├── identity.goose      Device identity persistence
-│   ├── signal_store.goose  Signal store file format (v1/v2/v3 read, v3 write)
-│   ├── session.goose       Session management, store stats, clear-all
-│   ├── prekey.goose        One-time prekey management
-│   ├── sender_key.goose    Group sender-key management
 │   ├── lid_cache.goose     LID/PN cache management
 │   └── backup.goose        Checksummed identity+store backup and restore
 ├── types/
-│   ├── jid.goose           JIDs and server constants
+│   ├── signal.goose        Type aliases re-exporting signal package types
 │   ├── message.goose       Message kinds and message data types
 │   ├── chat.goose          Chat kinds and chat info
 │   ├── media.goose         Media kinds and unified media descriptor

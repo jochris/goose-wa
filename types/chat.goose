@@ -22,15 +22,15 @@ struct ChatInfo {
 }
 
 fn chat_kind(jid: JID) -> ChatKind {
-    if jid.server == SERVER_GROUP { return ChatKind.Group; }
-    if jid.server == SERVER_NEWSLETTER { return ChatKind.Newsletter; }
-    if jid.server == SERVER_BROADCAST {
+    if jid.server == signal::SERVER_GROUP { return ChatKind.Group; }
+    if jid.server == signal::SERVER_NEWSLETTER { return ChatKind.Newsletter; }
+    if jid.server == signal::SERVER_BROADCAST {
         if jid.user == "status" { return ChatKind.Status; }
         return ChatKind.Broadcast;
     }
-    if jid.server == SERVER_USER || jid.server == SERVER_LEGACY_USER ||
-       jid.server == SERVER_HIDDEN || jid.server == SERVER_HOSTED ||
-       jid.server == SERVER_HOSTED_LID {
+    if jid.server == signal::SERVER_USER || jid.server == signal::SERVER_LEGACY_USER ||
+       jid.server == signal::SERVER_HIDDEN || jid.server == signal::SERVER_HOSTED ||
+       jid.server == signal::SERVER_HOSTED_LID {
         return ChatKind.Direct;
     }
     return ChatKind.Unknown;
@@ -56,5 +56,5 @@ fn is_group_chat(jid: JID) -> bool {
 }
 
 fn chat_info(jid: JID, name: u8[:] = "") -> ChatInfo {
-    return ChatInfo { jid: to_non_ad(jid), kind: chat_kind(jid), name: name };
+    return ChatInfo { jid: signal::to_non_ad(jid), kind: chat_kind(jid), name: name };
 }

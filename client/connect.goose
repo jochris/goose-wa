@@ -4,11 +4,11 @@ fn wa_client_top_up_prekeys(client: WaClient&) {
     let count, count_ok = get_server_prekey_count(
         wa_client_transport, wa_client_session, wa_client_pending_nodes,
         client.ids);
-    if count_ok && count < MIN_PREKEY_COUNT {
+    if count_ok && count < signal::MIN_PREKEY_COUNT {
         if upload_prekeys(
             wa_client_transport, wa_client_session,
             wa_client_pending_nodes, client.ids, client.device,
-            wa_client_store, client.store_path, WANTED_PREKEY_COUNT) {
+            wa_client_store, client.store_path, signal::WANTED_PREKEY_COUNT) {
             wa_client_save_store(client);
         }
     }
@@ -21,13 +21,13 @@ fn wa_client_login_loop(client: WaClient&) -> bool, bool {
             wa_client_transport, wa_client_session,
             wa_client_pending_nodes, tree, 60000);
         if status != 1 { return false, false; }
-        let tag = node_tag(tree, 0);
+        let tag = signal::node_tag(tree, 0);
         if tag == "success" {
             let lid_user, lid_server, lid_device, lid_ok =
-                node_jid_attribute(tree, 0, "lid");
+                signal::node_jid_attribute(tree, 0, "lid");
             if lid_ok && lid_user.len > 0 && lid_user.len <= 32 {
                 client.device.lid_user = lid_user;
-                save_device_identity(client.identity_path, client.device);
+                signal::save_device_identity(client.identity_path, client.device);
             }
             client.state = ConnectionState.Connected;
             send_active(wa_client_transport, wa_client_session,
@@ -49,7 +49,7 @@ fn wa_client_login_loop(client: WaClient&) -> bool, bool {
             answer_ping(wa_client_transport, wa_client_session, tree);
             continue;
         }
-        if tag == "iq" && node_child(tree, 0, "pair-device") >= 0 {
+        if tag == "iq" && signal::node_child(tree, 0, "pair-device") >= 0 {
             ack_pair_device(wa_client_transport, wa_client_session, tree);
             continue;
         }

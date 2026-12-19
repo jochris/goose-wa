@@ -29,11 +29,11 @@ struct SendGroupResult {
 fn group_iq_node(ids: RequestIds&, to: JID, tree: BinaryNodeTree&)
     -> i64, u8[>..] {
     let id = next_request_id(ids);
-    let root = binary_node_add(tree, -1, "iq");
+    let root = signal::binary_node_add(tree, -1, "iq");
     if root < 0 { return -1, id; }
-    binary_node_add_attribute(tree, root, "id", id);
-    binary_node_add_attribute(tree, root, "xmlns", "w:g2");
-    binary_node_add_attribute(tree, root, "type", "get");
+    signal::binary_node_add_attribute(tree, root, "id", id);
+    signal::binary_node_add_attribute(tree, root, "xmlns", "w:g2");
+    signal::binary_node_add_attribute(tree, root, "type", "get");
     binary_node_add_jid_attribute(tree, root, "to", to);
     return root, id;
 }
@@ -43,16 +43,16 @@ fn parse_group_participant(tree: BinaryNodeTree&, node: i64,
     let participant, participant_ok = jid_from_node(tree, node, "jid");
     if !participant_ok || participant.user.len == 0 { return; }
     var alternate = JID { .. };
-    if participant.server == SERVER_HIDDEN {
+    if participant.server == signal::SERVER_HIDDEN {
         let phone, phone_ok = jid_from_node(tree, node, "phone_number");
-        if phone_ok { alternate = to_non_ad(phone); }
+        if phone_ok { alternate = signal::to_non_ad(phone); }
     } else {
         let lid, lid_ok = jid_from_node(tree, node, "lid");
-        if lid_ok { alternate = to_non_ad(lid); }
+        if lid_ok { alternate = signal::to_non_ad(lid); }
     }
-    info.participants.push(to_non_ad(participant));
+    info.participants.push(signal::to_non_ad(participant));
     info.alternates.push(alternate);
-    let role, role_ok = node_attribute(tree, node, "type");
+    let role, role_ok = signal::node_attribute(tree, node, "type");
     info.participant_roles.push(
         if role_ok && role == "superadmin" { 2 }
         else if role_ok && role == "admin" { 1 }
@@ -61,19 +61,19 @@ fn parse_group_participant(tree: BinaryNodeTree&, node: i64,
 
 fn parse_group_node(tree: BinaryNodeTree&, node: i64, info: GroupInfo&)
     -> bool {
-    if node_tag(tree, node) != "group" { return false; }
-    let id, id_ok = node_attribute(tree, node, "id");
+    if signal::node_tag(tree, node) != "group" { return false; }
+    let id, id_ok = signal::node_attribute(tree, node, "id");
     if !id_ok || id.len == 0 || id.len > 64 { return false; }
-    info.jid = new_group_jid(id);
-    let subject, subject_ok = node_attribute(tree, node, "subject");
+    info.jid = signal::new_group_jid(id);
+    let subject, subject_ok = signal::node_attribute(tree, node, "subject");
     if subject_ok && subject.len <= 128 { info.subject = subject; }
-    let mode, mode_ok = node_attribute(tree, node, "addressing_mode");
+    let mode, mode_ok = signal::node_attribute(tree, node, "addressing_mode");
     if mode_ok && mode.len <= 16 { info.addressing_mode = mode; }
     info.participants = [];
     info.alternates = [];
     info.participant_roles = [];
-    for child in node_children(tree, node) {
-        if node_tag(tree, child) == "participant" {
+    for child in signal::node_children(tree, node) {
+        if signal::node_tag(tree, child) == "participant" {
             parse_group_participant(tree, child, info);
         }
     }
@@ -86,15 +86,15 @@ fn get_group_info(transport: Transport&, session: NoiseSession&,
     var request = BinaryNodeTree {};
     let root, id = group_iq_node(ids, group, request);
     if root < 0 { return false; }
-    let query_node = binary_node_add(request, root, "query");
-    binary_node_add_attribute(request, query_node, "request", "interactive");
+    let query_node = signal::binary_node_add(request, root, "query");
+    signal::binary_node_add_attribute(request, query_node, "request", "interactive");
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
                          response, 150000) {
         return false;
     }
     if iq_is_error(response) { return false; }
-    let group_node = node_child(response, 0, "group");
+    let group_node = signal::node_child(response, 0, "group");
     if group_node < 0 { return false; }
     return parse_group_node(response, group_node, info);
 }
@@ -110,20 +110,20 @@ fn get_joined_groups(transport: Transport&, session: NoiseSession&,
                      pending: PendingNodes&, ids: RequestIds&,
                      groups: JoinedGroup[>..]&) -> bool {
     var request = BinaryNodeTree {};
-    let root, id = group_iq_node(ids, new_jid("", SERVER_GROUP), request);
+    let root, id = group_iq_node(ids, signal::new_jid("", signal::SERVER_GROUP), request);
     if root < 0 { return false; }
-    let participating = binary_node_add(request, root, "participating");
-    binary_node_add(request, participating, "participants");
-    binary_node_add(request, participating, "description");
+    let participating = signal::binary_node_add(request, root, "participating");
+    signal::binary_node_add(request, participating, "participants");
+    signal::binary_node_add(request, participating, "description");
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
                          response, 150000) {
         return false;
     }
     if iq_is_error(response) { return false; }
-    let groups_node = node_child(response, 0, "groups");
+    let groups_node = signal::node_child(response, 0, "groups");
     if groups_node < 0 { return false; }
-    for child in node_children(response, groups_node) {
+    for child in signal::node_children(response, groups_node) {
         var info = GroupInfo { jid: JID { .. } };
         if parse_group_node(response, child, info) {
             groups.push(JoinedGroup {
@@ -152,8 +152,8 @@ fn participant_list_hash(devices: JID[:]) -> u8[>..] {
     for i in order.len {
         var j = i;
         while j > 0 &&
-              bytes_less(ad_string(devices[order[j]]),
-                         ad_string(devices[order[j - 1]])) {
+              bytes_less(signal::ad_string(devices[order[j]]),
+                         signal::ad_string(devices[order[j - 1]])) {
                   let swap = order[j];
                   order[j] = order[j - 1];
                   order[j - 1] = swap;
@@ -161,10 +161,10 @@ fn participant_list_hash(devices: JID[:]) -> u8[>..] {
               }
     }
     var joined: u8[>..] = [];
-    for index in order { joined.append(ad_string(devices[index])); }
+    for index in order { joined.append(signal::ad_string(devices[index])); }
     var out: u8[>..] = [];
     out.append("2:");
-    let hash, hash_ok = sha256(joined);
+    let hash, hash_ok = signal::sha256(joined);
     if hash_ok {
         var encoded: u8[>..] = [];
         base64::encode(encoded, hash[..6]);
@@ -177,19 +177,19 @@ fn participant_list_hash(devices: JID[:]) -> u8[>..] {
 
 fn is_own_device(device: DeviceIdentity, jid: JID) -> bool {
     if jid.device != device.device_id { return false; }
-    if jid.user == device.jid_user && jid.server == SERVER_USER {
+    if jid.user == device.jid_user && jid.server == signal::SERVER_USER {
         return true;
     }
     return device.lid_user.len > 0 && jid.user == device.lid_user &&
-           jid.server == SERVER_HIDDEN;
+           jid.server == signal::SERVER_HIDDEN;
 }
 
 fn own_group_sender(device: DeviceIdentity) -> JID {
     if device.lid_user.len > 0 {
-        return with_device(new_jid(device.lid_user, SERVER_HIDDEN),
+        return signal::with_device(signal::new_jid(device.lid_user, signal::SERVER_HIDDEN),
                            device.device_id);
     }
-    return with_device(new_user_jid(device.jid_user), device.device_id);
+    return signal::with_device(signal::new_user_jid(device.jid_user), device.device_id);
 }
 
 fn group_participant_devices(transport: Transport&,
@@ -214,18 +214,18 @@ fn group_participant_devices(transport: Transport&,
         if user_index < 0 { continue; }
         for d in users[user_index].device_count {
             let device_jid = users[user_index].devices[d];
-            if device_jid.server == SERVER_HOSTED ||
-               device_jid.server == SERVER_HOSTED_LID {
+            if device_jid.server == signal::SERVER_HOSTED ||
+               device_jid.server == signal::SERVER_HOSTED_LID {
                 continue;
             }
             if is_own_device(device, device_jid) { continue; }
             if device_list_contains(wire, device_jid) { continue; }
             var encryption_jid = device_jid;
             let alternate = info.alternates[p];
-            if device_jid.server == SERVER_USER &&
-               alternate.server == SERVER_HIDDEN &&
+            if device_jid.server == signal::SERVER_USER &&
+               alternate.server == signal::SERVER_HIDDEN &&
                alternate.user.len > 0 {
-                encryption_jid = with_device(alternate, device_jid.device);
+                encryption_jid = signal::with_device(alternate, device_jid.device);
             }
             wire.push(device_jid);
             encryption.push(encryption_jid);
@@ -242,7 +242,7 @@ fn group_fetch_missing_bundles(transport: Transport&,
     -> bool {
     var need_bundles: JID[>..] = [];
     for encryption_jid in encryption {
-        if signal_has_session(store, encryption_jid) { continue; }
+        if signal::signal_has_session(store, encryption_jid) { continue; }
         if device_list_contains(need_bundles, encryption_jid) { continue; }
         need_bundles.push(encryption_jid);
     }
@@ -252,7 +252,7 @@ fn group_fetch_missing_bundles(transport: Transport&,
     if !bundles_ok { return false; }
     for bundle_result in bundles {
         if bundle_result.ok {
-            signal_process_bundle(
+            signal::signal_process_bundle(
                 store, device, bundle_result.jid, bundle_result.bundle);
         }
     }
@@ -268,26 +268,26 @@ fn group_encrypt_distribution(tree: BinaryNodeTree&,
     -> i64, i64 {
     var added:       i64 = 0;
     var pkmsg_count: i64 = 0;
-    let padded, pad_ok = wa_pad_message(plaintext);
+    let padded, pad_ok = signal::wa_pad_message(plaintext);
     if !pad_ok { return 0, 0; }
     for i in wire.len {
         if is_own_device(device, wire[i]) { continue; }
-        let index = signal_session_for_jid(store, encryption[i]);
+        let index = signal::signal_session_for_jid(store, encryption[i]);
         if !store.sessions[index].established { continue; }
         let content, is_prekey, encrypt_ok =
-            signal_encrypt(store.sessions[index], device, padded);
+            signal::signal_encrypt(store.sessions[index], device, padded);
         if !encrypt_ok { continue; }
-        let to_node = binary_node_add(tree, participants_node, "to");
+        let to_node = signal::binary_node_add(tree, participants_node, "to");
         binary_node_add_jid_attribute(tree, to_node, "jid", wire[i]);
-        let enc_node = binary_node_add(tree, to_node, "enc");
-        binary_node_add_attribute(tree, enc_node, "v", "2");
-        binary_node_add_attribute(
+        let enc_node = signal::binary_node_add(tree, to_node, "enc");
+        signal::binary_node_add_attribute(tree, enc_node, "v", "2");
+        signal::binary_node_add_attribute(
             tree, enc_node, "type", if is_prekey { "pkmsg" } else { "msg" });
         if stanza_type == "reaction" {
-            binary_node_add_attribute(
+            signal::binary_node_add_attribute(
                 tree, enc_node, "decrypt-fail", "hide");
         }
-        binary_node_set_content(tree, enc_node, content);
+        signal::binary_node_set_content(tree, enc_node, content);
         added += 1;
         if is_prekey { pkmsg_count += 1; }
     }
@@ -328,7 +328,7 @@ fn send_group_text_message_impl(transport: Transport&,
         devices:      0, pkmsg_count: 0, addressing_mode: "",
         wire_devices: "", phash: "", sender_iteration: -1,
     };
-    if device.jid_user.len == 0 || group.server != SERVER_GROUP ||
+    if device.jid_user.len == 0 || group.server != signal::SERVER_GROUP ||
        group.user.len == 0 {
         noise_set_error(session, "not logged in or not a group jid");
         return result, false;
@@ -367,7 +367,7 @@ fn send_group_text_message_impl(transport: Transport&,
         }
         for bundle_result in bundles {
             if bundle_result.ok {
-                signal_process_bundle(
+                signal::signal_process_bundle(
                     store, device, bundle_result.jid, bundle_result.bundle);
             }
         }
@@ -376,28 +376,28 @@ fn send_group_text_message_impl(transport: Transport&,
         noise_set_error(session, "prekey bundle fetch failed");
         return result, false;
     }
-    let group_id = jid_string(group);
+    let group_id = signal::jid_string(group);
     let own = own_group_sender(device);
     if fresh {
-        let existing = sender_key_record_index(store, group_id, own);
+        let existing = signal::sender_key_record_index(store, group_id, own);
         if existing >= 0 {
             store.sender_keys[existing].state_count = 0;
         }
     }
-    let record_index = sender_key_ensure_own(store, group_id, own);
+    let record_index = signal::sender_key_ensure_own(store, group_id, own);
     if record_index < 0 {
         noise_set_error(session, "sender key creation failed");
         return result, false;
     }
-    let distribution = wa_sender_key_distribution_bytes(
+    let distribution = signal::wa_sender_key_distribution_bytes(
         group_id,
-        sender_key_distribution_bytes(
+        signal::sender_key_distribution_bytes(
             store.sender_keys[record_index].states[0]));
     result.sender_iteration =
         store.sender_keys[record_index].states[0].iteration;
-    let padded, pad_ok = wa_pad_message(wa_text_message_bytes(text));
+    let padded, pad_ok = signal::wa_pad_message(signal::wa_text_message_bytes(text));
     if !pad_ok { return result, false; }
-    let skmsg, skmsg_ok = sender_key_encrypt(store, group_id, own, padded);
+    let skmsg, skmsg_ok = signal::sender_key_encrypt(store, group_id, own, padded);
     if !skmsg_ok {
         noise_set_error(session, "sender key encrypt failed");
         return result, false;
@@ -406,22 +406,22 @@ fn send_group_text_message_impl(transport: Transport&,
     if !id_ok { return result, false; }
     result.id = message_id;
     var tree = BinaryNodeTree {};
-    let root = binary_node_add(tree, -1, "message");
-    binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type", "text");
+    let root = signal::binary_node_add(tree, -1, "message");
+    signal::binary_node_add_attribute(tree, root, "id", message_id);
+    signal::binary_node_add_attribute(tree, root, "type", "text");
     binary_node_add_jid_attribute(tree, root, "to", group);
     if info.addressing_mode == "lid" {
-        binary_node_add_attribute(tree, root, "addressing_mode", "lid");
+        signal::binary_node_add_attribute(tree, root, "addressing_mode", "lid");
     }
     result.phash = participant_list_hash(wire);
     for wire_jid in wire {
         if result.wire_devices.len > 0 {
             result.wire_devices.append(",");
         }
-        result.wire_devices.append(ad_string(wire_jid));
+        result.wire_devices.append(signal::ad_string(wire_jid));
     }
-    binary_node_add_attribute(tree, root, "phash", result.phash);
-    let participants_node = binary_node_add(tree, root, "participants");
+    signal::binary_node_add_attribute(tree, root, "phash", result.phash);
+    let participants_node = signal::binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
         distribution, "text");
@@ -437,15 +437,15 @@ fn send_group_text_message_impl(transport: Transport&,
         return result, false;
     }
     if pkmsg_count > 0 {
-        let identity_node = binary_node_add(tree, root, "device-identity");
-        binary_node_set_content(
+        let identity_node = signal::binary_node_add(tree, root, "device-identity");
+        signal::binary_node_set_content(
             tree, identity_node, device.account_identity);
     }
-    let enc_node = binary_node_add(tree, root, "enc");
-    binary_node_add_attribute(tree, enc_node, "v", "2");
-    binary_node_add_attribute(tree, enc_node, "type", "skmsg");
-    binary_node_set_content(tree, enc_node, skmsg);
-    if store_path.len > 0 && !save_signal_store(store_path, store) {
+    let enc_node = signal::binary_node_add(tree, root, "enc");
+    signal::binary_node_add_attribute(tree, enc_node, "v", "2");
+    signal::binary_node_add_attribute(tree, enc_node, "type", "skmsg");
+    signal::binary_node_set_content(tree, enc_node, skmsg);
+    if store_path.len > 0 && !signal::save_signal_store(store_path, store) {
         noise_set_error(session, "failed to save signal store");
         return result, false;
     }

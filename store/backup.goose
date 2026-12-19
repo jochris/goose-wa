@@ -8,11 +8,11 @@ fn store_backup_bundle(identity_bytes: u8[:], signal_bytes: u8[:])
         return [], false;
     }
     var payload: u8[>..] = [];
-    store_push_u32(payload, identity_bytes.len as u32);
+    signal::store_push_u32(payload, identity_bytes.len as u32);
     payload.append(identity_bytes);
-    store_push_u32(payload, signal_bytes.len as u32);
+    signal::store_push_u32(payload, signal_bytes.len as u32);
     payload.append(signal_bytes);
-    let checksum, checksum_ok = sha256(payload);
+    let checksum, checksum_ok = signal::sha256(payload);
     if !checksum_ok { return [], false; }
     var out: u8[>..] = [];
     out.append("GWBAK");
@@ -25,7 +25,7 @@ fn store_backup_bundle(identity_bytes: u8[:], signal_bytes: u8[:])
 fn store_backup_bytes(device: DeviceIdentity, store: SignalStore&)
     -> u8[>..], bool {
     return store_backup_bundle(
-        device_identity_bytes(device), signal_store_bytes(store));
+        signal::device_identity_bytes(device), signal::signal_store_bytes(store));
 }
 
 fn store_backup_unbundle(data: u8[:], identity_bytes: u8[>..]&,
@@ -33,23 +33,23 @@ fn store_backup_unbundle(data: u8[:], identity_bytes: u8[>..]&,
     if data.len < 5 + 1 + 4 + 4 + 32 { return false; }
     if data[..5] != "GWBAK" || data[5] != 1 { return false; }
     let payload = data[6..data.len - 32];
-    let checksum, checksum_ok = sha256(payload);
+    let checksum, checksum_ok = signal::sha256(payload);
     if !checksum_ok || checksum != data[data.len - 32..] {
         return false;
     }
     var reader = StoreReader { data: [], cursor: 0, ok: true };
     reader.data.append(payload);
-    let identity_len = store_read_u32(reader) as i64;
+    let identity_len = signal::store_read_u32(reader) as i64;
     if !reader.ok || identity_len <= 0 ||
        identity_len > payload.len {
         return false;
     }
-    let identity = store_read_bytes(reader, identity_len);
-    let signal_len = store_read_u32(reader) as i64;
+    let identity = signal::store_read_bytes(reader, identity_len);
+    let signal_len = signal::store_read_u32(reader) as i64;
     if !reader.ok || signal_len <= 0 || signal_len > payload.len {
         return false;
     }
-    let signal = store_read_bytes(reader, signal_len);
+    let signal = signal::store_read_bytes(reader, signal_len);
     if !reader.ok || reader.cursor != payload.len { return false; }
     identity_bytes = [];
     identity_bytes.append(identity);
@@ -66,10 +66,10 @@ fn store_backup_from_bytes(data: u8[:], device: DeviceIdentity&,
         return false;
     }
     let restored_device, device_ok =
-        device_identity_from_bytes(identity_bytes);
+        signal::device_identity_from_bytes(identity_bytes);
     if !device_ok { return false; }
     var restored_store = SignalStore {};
-    if !signal_store_from_bytes(signal_bytes, restored_store) {
+    if !signal::signal_store_from_bytes(signal_bytes, restored_store) {
         return false;
     }
     device = restored_device;
@@ -103,7 +103,7 @@ fn backup_store_files(identity_path: u8[:], store_path: u8[:],
     var signal_bytes: u8[>..] = [];
     if !read_file(store_path, signal_bytes) {
         var empty_store = SignalStore {};
-        signal_bytes.append(signal_store_bytes(empty_store));
+        signal_bytes.append(signal::signal_store_bytes(empty_store));
     }
     let bytes, bytes_ok =
         store_backup_bundle(identity_bytes, signal_bytes);
@@ -120,10 +120,10 @@ fn restore_store_backup(backup_path: u8[:], identity_path: u8[:],
     if !store_backup_unbundle(data, identity_bytes, signal_bytes) {
         return false;
     }
-    let device, device_ok = device_identity_from_bytes(identity_bytes);
+    let device, device_ok = signal::device_identity_from_bytes(identity_bytes);
     if !device_ok { return false; }
     var store = SignalStore {};
-    if !signal_store_from_bytes(signal_bytes, store) { return false; }
+    if !signal::signal_store_from_bytes(signal_bytes, store) { return false; }
     if !write_file_atomic(identity_path, identity_bytes) {
         return false;
     }

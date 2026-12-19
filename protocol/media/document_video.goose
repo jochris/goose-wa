@@ -309,29 +309,29 @@ fn download_document_media(connection: MediaConnection,
 
 fn wa_document_message_bytes(uploaded: UploadedMedia) -> u8[>..] {
     var document: u8[>..] = [];
-    proto_field_bytes(document, 1, uploaded.url);
-    proto_field_bytes(document, 2, uploaded.mimetype);
-    proto_field_bytes(document, 3, uploaded.title);
-    proto_field_bytes(document, 4, uploaded.file_sha256);
-    proto_field_varint(document, 5, uploaded.file_length as u64);
+    signal::proto_field_bytes(document, 1, uploaded.url);
+    signal::proto_field_bytes(document, 2, uploaded.mimetype);
+    signal::proto_field_bytes(document, 3, uploaded.title);
+    signal::proto_field_bytes(document, 4, uploaded.file_sha256);
+    signal::proto_field_varint(document, 5, uploaded.file_length as u64);
     if uploaded.page_count > 0 {
-        proto_field_varint(document, 6, uploaded.page_count as u64);
+        signal::proto_field_varint(document, 6, uploaded.page_count as u64);
     }
-    proto_field_bytes(document, 7, uploaded.media_key);
-    proto_field_bytes(document, 8, uploaded.file_name);
-    proto_field_bytes(document, 9, uploaded.file_enc_sha256);
-    proto_field_bytes(document, 10, uploaded.direct_path);
-    proto_field_varint(document, 11, (time_ns() / 1000000000) as u64);
+    signal::proto_field_bytes(document, 7, uploaded.media_key);
+    signal::proto_field_bytes(document, 8, uploaded.file_name);
+    signal::proto_field_bytes(document, 9, uploaded.file_enc_sha256);
+    signal::proto_field_bytes(document, 10, uploaded.direct_path);
+    signal::proto_field_varint(document, 11, (time_ns() / 1000000000) as u64);
     if uploaded.caption.len > 0 {
-        proto_field_bytes(document, 20, uploaded.caption);
+        signal::proto_field_bytes(document, 20, uploaded.caption);
     }
     var out: u8[>..] = [];
-    proto_field_bytes(out, 7, document);
+    signal::proto_field_bytes(out, 7, document);
     if uploaded.caption.len == 0 { return out; }
     var wrapper: u8[>..] = [];
-    proto_field_bytes(wrapper, 1, out);
+    signal::proto_field_bytes(wrapper, 1, out);
     out = [];
-    proto_field_bytes(out, 53, wrapper);
+    signal::proto_field_bytes(out, 53, wrapper);
     return out;
 }
 
@@ -344,8 +344,8 @@ fn parse_document_info(data: u8[:], document: DocumentInfo&) -> bool {
     let mimetype, mimetype_ok = proto_bytes_field(bytes, 2);
     let title, title_ok = proto_bytes_field(bytes, 3);
     let file_sha256, file_hash_ok = proto_bytes_field(bytes, 4);
-    let file_length, file_length_ok = proto_find_varint(bytes, 5);
-    let page_count, page_count_ok = proto_find_varint(bytes, 6);
+    let file_length, file_length_ok = signal::proto_find_varint(bytes, 5);
+    let page_count, page_count_ok = signal::proto_find_varint(bytes, 6);
     let media_key, media_key_ok = proto_bytes_field(bytes, 7);
     let file_name, file_name_ok = proto_bytes_field(bytes, 8);
     let file_enc_sha256, enc_hash_ok = proto_bytes_field(bytes, 9);
@@ -428,31 +428,31 @@ fn download_video_media(connection: MediaConnection, video: VideoInfo)
 
 fn wa_video_message_bytes(uploaded: UploadedMedia) -> u8[>..] {
     var video: u8[>..] = [];
-    proto_field_bytes(video, 1, uploaded.url);
-    proto_field_bytes(video, 2, uploaded.mimetype);
-    proto_field_bytes(video, 3, uploaded.file_sha256);
-    proto_field_varint(video, 4, uploaded.file_length as u64);
+    signal::proto_field_bytes(video, 1, uploaded.url);
+    signal::proto_field_bytes(video, 2, uploaded.mimetype);
+    signal::proto_field_bytes(video, 3, uploaded.file_sha256);
+    signal::proto_field_varint(video, 4, uploaded.file_length as u64);
     if uploaded.seconds > 0 {
-        proto_field_varint(video, 5, uploaded.seconds as u64);
+        signal::proto_field_varint(video, 5, uploaded.seconds as u64);
     }
-    proto_field_bytes(video, 6, uploaded.media_key);
+    signal::proto_field_bytes(video, 6, uploaded.media_key);
     if uploaded.caption.len > 0 {
-        proto_field_bytes(video, 7, uploaded.caption);
+        signal::proto_field_bytes(video, 7, uploaded.caption);
     }
     if uploaded.gif_playback {
-        proto_field_varint(video, 8, 1);
+        signal::proto_field_varint(video, 8, 1);
     }
     if uploaded.height > 0 {
-        proto_field_varint(video, 9, uploaded.height as u64);
+        signal::proto_field_varint(video, 9, uploaded.height as u64);
     }
     if uploaded.width > 0 {
-        proto_field_varint(video, 10, uploaded.width as u64);
+        signal::proto_field_varint(video, 10, uploaded.width as u64);
     }
-    proto_field_bytes(video, 11, uploaded.file_enc_sha256);
-    proto_field_bytes(video, 13, uploaded.direct_path);
-    proto_field_varint(video, 14, (time_ns() / 1000000000) as u64);
+    signal::proto_field_bytes(video, 11, uploaded.file_enc_sha256);
+    signal::proto_field_bytes(video, 13, uploaded.direct_path);
+    signal::proto_field_varint(video, 14, (time_ns() / 1000000000) as u64);
     var out: u8[>..] = [];
-    proto_field_bytes(out, 9, video);
+    signal::proto_field_bytes(out, 9, video);
     return out;
 }
 
@@ -464,13 +464,13 @@ fn parse_video_info(data: u8[:], video: VideoInfo&) -> bool {
     let url, url_ok = proto_bytes_field(bytes, 1);
     let mimetype, mimetype_ok = proto_bytes_field(bytes, 2);
     let file_sha256, file_hash_ok = proto_bytes_field(bytes, 3);
-    let file_length, file_length_ok = proto_find_varint(bytes, 4);
-    let seconds, seconds_ok = proto_find_varint(bytes, 5);
+    let file_length, file_length_ok = signal::proto_find_varint(bytes, 4);
+    let seconds, seconds_ok = signal::proto_find_varint(bytes, 5);
     let media_key, media_key_ok = proto_bytes_field(bytes, 6);
     let caption, caption_ok = proto_bytes_field(bytes, 7);
-    let gif_playback, gif_ok = proto_find_varint(bytes, 8);
-    let height, height_ok = proto_find_varint(bytes, 9);
-    let width, width_ok = proto_find_varint(bytes, 10);
+    let gif_playback, gif_ok = signal::proto_find_varint(bytes, 8);
+    let height, height_ok = signal::proto_find_varint(bytes, 9);
+    let width, width_ok = signal::proto_find_varint(bytes, 10);
     let file_enc_sha256, enc_hash_ok = proto_bytes_field(bytes, 11);
     let direct_path, direct_ok = proto_bytes_field(bytes, 13);
     if !file_hash_ok || !media_key_ok || !enc_hash_ok || !direct_ok {

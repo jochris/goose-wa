@@ -97,42 +97,42 @@ fn wa_interactive_message_bytes(body: u8[:], footer: u8[:],
     var native_flow: u8[>..] = [];
     for button in buttons {
         var button_bytes: u8[>..] = [];
-        proto_field_bytes(button_bytes, 1, button.name);
-        proto_field_bytes(button_bytes, 2, button.params_json);
-        proto_field_bytes(native_flow, 1, button_bytes);
+        signal::proto_field_bytes(button_bytes, 1, button.name);
+        signal::proto_field_bytes(button_bytes, 2, button.params_json);
+        signal::proto_field_bytes(native_flow, 1, button_bytes);
     }
-    proto_field_varint(native_flow, 3, 1);
+    signal::proto_field_varint(native_flow, 3, 1);
     var body_bytes: u8[>..] = [];
-    proto_field_bytes(body_bytes, 1, body);
+    signal::proto_field_bytes(body_bytes, 1, body);
     var interactive: u8[>..] = [];
-    proto_field_bytes(interactive, 2, body_bytes);
+    signal::proto_field_bytes(interactive, 2, body_bytes);
     if footer.len > 0 {
         var footer_bytes: u8[>..] = [];
-        proto_field_bytes(footer_bytes, 1, footer);
-        proto_field_bytes(interactive, 3, footer_bytes);
+        signal::proto_field_bytes(footer_bytes, 1, footer);
+        signal::proto_field_bytes(interactive, 3, footer_bytes);
     }
-    proto_field_bytes(interactive, 6, native_flow);
+    signal::proto_field_bytes(interactive, 6, native_flow);
     var context: u8[>..] = [];
-    proto_field_bytes(context, 1, "");
-    proto_field_varint(context, 2, 2);
+    signal::proto_field_bytes(context, 1, "");
+    signal::proto_field_varint(context, 2, 2);
     var inner: u8[>..] = [];
-    proto_field_bytes(inner, 35, context);
-    proto_field_bytes(inner, 45, interactive);
+    signal::proto_field_bytes(inner, 35, context);
+    signal::proto_field_bytes(inner, 45, interactive);
     var view_once: u8[>..] = [];
-    proto_field_bytes(view_once, 1, inner);
+    signal::proto_field_bytes(view_once, 1, inner);
     var out: u8[>..] = [];
-    proto_field_bytes(out, 37, view_once);
+    signal::proto_field_bytes(out, 37, view_once);
     return out;
 }
 
 fn add_native_flow_biz_node(tree: BinaryNodeTree&, root: i64) {
-    let biz = binary_node_add(tree, root, "biz");
-    let interactive = binary_node_add(tree, biz, "interactive");
-    binary_node_add_attribute(tree, interactive, "type", "native_flow");
-    binary_node_add_attribute(tree, interactive, "v", "1");
-    let native_flow = binary_node_add(tree, interactive, "native_flow");
-    binary_node_add_attribute(tree, native_flow, "v", "9");
-    binary_node_add_attribute(tree, native_flow, "name", "mixed");
+    let biz = signal::binary_node_add(tree, root, "biz");
+    let interactive = signal::binary_node_add(tree, biz, "interactive");
+    signal::binary_node_add_attribute(tree, interactive, "type", "native_flow");
+    signal::binary_node_add_attribute(tree, interactive, "v", "1");
+    let native_flow = signal::binary_node_add(tree, interactive, "native_flow");
+    signal::binary_node_add_attribute(tree, native_flow, "v", "9");
+    signal::binary_node_add_attribute(tree, native_flow, "name", "mixed");
 }
 
 fn copy_bounded_field(data: u8[:], wanted: i64, limit: i64)
@@ -159,7 +159,7 @@ fn parse_interactive_response(data: u8[:],
             let id, id_ok = json_string_field(params, "id");
             if id_ok && id.len <= 256 { response.id = id; }
         }
-        let version, version_ok = proto_find_varint(native_flow, 3);
+        let version, version_ok = signal::proto_find_varint(native_flow, 3);
         if version_ok { response.version = version as i64; }
         let body, body_ok = proto_bytes_field(interactive, 1);
         if body_ok {

@@ -52,7 +52,7 @@ struct AudioInfo {
 fn media_expanded_keys_for(media_key: const u8[:], info: u8[:])
     -> u8[>..], u8[>..], u8[>..], bool {
     if media_key.len != 32 { return [], [], [], false; }
-    let expanded, expanded_ok = hkdf_sha256([], media_key, info, 112);
+    let expanded, expanded_ok = signal::hkdf_sha256([], media_key, info, 112);
     if !expanded_ok || expanded.len != 112 {
         return [], [], [], false;
     }
@@ -70,18 +70,18 @@ fn encrypt_media_for(plaintext: const u8[:], media_key: const u8[:],
     let iv, cipher_key, mac_key, keys_ok =
         media_expanded_keys_for(media_key, info);
     if !keys_ok { return [], [], [], false; }
-    let ciphertext, cipher_ok = aes_cbc_encrypt(cipher_key, iv, plaintext);
+    let ciphertext, cipher_ok = signal::aes_cbc_encrypt(cipher_key, iv, plaintext);
     if !cipher_ok { return [], [], [], false; }
     var mac_input: u8[>..] = [];
     mac_input.append(iv);
     mac_input.append(ciphertext);
-    let mac, mac_ok = hmac_sha256(mac_key, mac_input);
+    let mac, mac_ok = signal::hmac_sha256(mac_key, mac_input);
     if !mac_ok { return [], [], [], false; }
     var encrypted: u8[>..] = [];
     encrypted.append(ciphertext);
     encrypted.append(mac[..10]);
-    let file_sha256, file_hash_ok = sha256(plaintext);
-    let file_enc_sha256, enc_hash_ok = sha256(encrypted);
+    let file_sha256, file_hash_ok = signal::sha256(plaintext);
+    let file_enc_sha256, enc_hash_ok = signal::sha256(encrypted);
     if !file_hash_ok || !enc_hash_ok { return [], [], [], false; }
     var plain_hash: u8[>..] = [];
     var enc_hash:   u8[>..] = [];
@@ -98,7 +98,7 @@ fn decrypt_media_for(encrypted: const u8[:], media_key: const u8[:],
        file_enc_sha256.len != 32 {
         return [], false;
     }
-    let enc_hash, enc_hash_ok = sha256(encrypted);
+    let enc_hash, enc_hash_ok = signal::sha256(encrypted);
     if !enc_hash_ok || enc_hash != file_enc_sha256 { return [], false; }
     let iv, cipher_key, mac_key, keys_ok =
         media_expanded_keys_for(media_key, info);
@@ -107,13 +107,13 @@ fn decrypt_media_for(encrypted: const u8[:], media_key: const u8[:],
     var mac_input: u8[>..] = [];
     mac_input.append(iv);
     mac_input.append(ciphertext);
-    let mac, mac_ok = hmac_sha256(mac_key, mac_input);
+    let mac, mac_ok = signal::hmac_sha256(mac_key, mac_input);
     if !mac_ok || mac[..10] != encrypted[encrypted.len - 10..] {
         return [], false;
     }
-    let plaintext, plain_ok = aes_cbc_decrypt(cipher_key, iv, ciphertext);
+    let plaintext, plain_ok = signal::aes_cbc_decrypt(cipher_key, iv, ciphertext);
     if !plain_ok { return [], false; }
-    let plain_hash, plain_hash_ok = sha256(plaintext);
+    let plain_hash, plain_hash_ok = signal::sha256(plaintext);
     if !plain_hash_ok || plain_hash != file_sha256 { return [], false; }
     return plaintext, true;
 }

@@ -11,7 +11,7 @@ fn codec_encode_node_record(out: u8[>..]&, tree: BinaryNodeTree&,
     let has_content_field = node.has_content || child_count > 0 || node.children_present;
     var field_count = 1 + node.attribute_count * 2;
     if has_content_field { field_count += 1; }
-    if !codec_write_list_header(out, field_count) { return false; }
+    if !signal::codec_write_list_header(out, field_count) { return false; }
     let tag_end = node.tag_start + node.tag_length;
     let tag_bytes, tag_ok =
         codec_encode_string_options(
@@ -47,7 +47,7 @@ fn codec_encode_node_record(out: u8[>..]&, tree: BinaryNodeTree&,
         out.append(value_bytes);
     }
     if child_count > 0 || node.children_present {
-        return codec_write_list_header(out, child_count);
+        return signal::codec_write_list_header(out, child_count);
     }
     if node.has_content {
         if !codec_write_length(out, node.content_length) { return false; }
@@ -61,8 +61,8 @@ fn codec_encode_nodes_internal(tree: BinaryNodeTree&,
                                dictionary: CodecTokenDictionary&,
                                use_dictionary: bool) -> u8[>..], bool {
     var out: u8[>..] = [];
-    if !codec_validate_nodes(tree) { return out, false; }
-    let child_counts = codec_count_children(tree);
+    if !signal::codec_validate_nodes(tree) { return out, false; }
+    let child_counts = signal::codec_count_children(tree);
     if !codec_encode_node_record(
         out, tree, 0, child_counts[0], dictionary, use_dictionary) {
         return [], false;

@@ -1,3 +1,4 @@
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import .errors;
 import .logger;
 import .config;
@@ -18,21 +19,13 @@ import .pairing.types;
 import .pairing.wait;
 import .protocol.codec.compression;
 import .protocol.codec.jid;
-import .protocol.codec.node;
 import .protocol.codec.node_decode;
 import .protocol.codec.node_encode;
-import .protocol.codec.node_query;
-import .protocol.codec.protobuf;
 import .protocol.codec.string;
 import .protocol.codec.string_decode;
 import .protocol.codec.token;
 import .protocol.codec.token_double;
 import .protocol.codec.token_single;
-import .protocol.crypto.crypto;
-import .protocol.crypto.prekeys;
-import .protocol.crypto.sender_key;
-import .protocol.crypto.signal_message;
-import .protocol.crypto.signal_session;
 import .protocol.group.group_message;
 import .protocol.group.retry_receipt;
 import .protocol.identity.lid_pn;
@@ -53,31 +46,27 @@ import .protocol.message.message_send;
 import .protocol.message.quote_reaction;
 import .protocol.transport.connection;
 import .protocol.transport.noise;
+import .protocol.transport.prekeys;
 import .protocol.transport.request;
 import .protocol.transport.transport;
 import .store.backup;
 import .store.device;
-import .store.identity;
 import .store.lid_cache;
-import .store.prekey;
-import .store.sender_key;
-import .store.session;
-import .store.signal_store;
 import .types.chat;
 import .types.event;
 import .types.group;
-import .types.jid;
 import .types.media;
 import .types.message;
 import .types.presence;
 import .types.receipt;
+import .types.signal;
 
 namespace goose_wa;
 
 fn codec_encode_jid(jid: JID) -> u8[>..], bool {
     var dictionary = CodecTokenDictionary {};
     return codec_encode_jid_components(
-        jid.user, jid.server, actual_agent(jid), jid.device, jid.integrator,
+        jid.user, jid.server, signal::actual_agent(jid), jid.device, jid.integrator,
         dictionary, false);
 }
 
@@ -87,9 +76,9 @@ fn codec_decode_jid(data: const u8[:], at: i64) -> JID, i64, bool {
         codec_decode_jid_components(data, at, dictionary, false);
     if !ok { return JID { .. }, at, false; }
     var raw_agent = agent;
-    if agent == AGENT_USER || agent == AGENT_LID ||
-       agent == AGENT_HOSTED || agent == AGENT_HOSTED_LID {
-        raw_agent = AGENT_USER;
+    if agent == signal::AGENT_USER || agent == signal::AGENT_LID ||
+       agent == signal::AGENT_HOSTED || agent == signal::AGENT_HOSTED_LID {
+        raw_agent = signal::AGENT_USER;
     }
     return JID {
         user:       user,
@@ -102,9 +91,9 @@ fn codec_decode_jid(data: const u8[:], at: i64) -> JID, i64, bool {
 
 fn binary_node_add_jid_attribute(tree: BinaryNodeTree&, node_index: i64,
                                  key: u8[:], jid: JID) -> bool {
-    return binary_node_add_jid_attribute_components(
+    return signal::binary_node_add_jid_attribute_components(
         tree, node_index, key, jid.user, jid.server,
-        actual_agent(jid), jid.device, jid.integrator);
+        signal::actual_agent(jid), jid.device, jid.integrator);
 }
 
 fn binary_node_jid_attribute(tree: BinaryNodeTree&, node_index: i64,
@@ -131,9 +120,9 @@ fn binary_node_jid_attribute(tree: BinaryNodeTree&, node_index: i64,
         return JID { .. }, false;
     }
     var raw_agent = attribute.jid_agent;
-    if raw_agent == AGENT_USER || raw_agent == AGENT_LID ||
-       raw_agent == AGENT_HOSTED || raw_agent == AGENT_HOSTED_LID {
-        raw_agent = AGENT_USER;
+    if raw_agent == signal::AGENT_USER || raw_agent == signal::AGENT_LID ||
+       raw_agent == signal::AGENT_HOSTED || raw_agent == signal::AGENT_HOSTED_LID {
+        raw_agent = signal::AGENT_USER;
     }
     return JID {
         user:       tree.bytes[attribute.jid_user_start..user_end],

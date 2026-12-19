@@ -92,29 +92,29 @@ fn encrypt_typed_media_for_devices(tree: BinaryNodeTree&,
     var added:       i64 = 0;
     var pkmsg_count: i64 = 0;
     var primary_ok = !require_primary;
-    let padded, pad_ok = wa_pad_message(plaintext);
+    let padded, pad_ok = signal::wa_pad_message(plaintext);
     if !pad_ok { return 0, 0, false; }
     for device_jid in devices {
-        let index = signal_session_for_jid(store, device_jid);
+        let index = signal::signal_session_for_jid(store, device_jid);
         if !store.sessions[index].established { continue; }
         let content, is_prekey, encrypt_ok =
-            signal_encrypt(store.sessions[index], device, padded);
+            signal::signal_encrypt(store.sessions[index], device, padded);
         if !encrypt_ok { continue; }
-        let to_node = binary_node_add(tree, participants_node, "to");
+        let to_node = signal::binary_node_add(tree, participants_node, "to");
         binary_node_add_jid_attribute(tree, to_node, "jid", device_jid);
-        let enc_node = binary_node_add(tree, to_node, "enc");
-        binary_node_add_attribute(tree, enc_node, "v", "2");
-        binary_node_add_attribute(
+        let enc_node = signal::binary_node_add(tree, to_node, "enc");
+        signal::binary_node_add_attribute(tree, enc_node, "v", "2");
+        signal::binary_node_add_attribute(
             tree, enc_node, "type", if is_prekey { "pkmsg" } else { "msg" });
         if media_type.len > 0 {
-            binary_node_add_attribute(
+            signal::binary_node_add_attribute(
                 tree, enc_node, "mediatype", media_type);
         }
         if stanza_type == "reaction" {
-            binary_node_add_attribute(
+            signal::binary_node_add_attribute(
                 tree, enc_node, "decrypt-fail", "hide");
         }
-        binary_node_set_content(tree, enc_node, content);
+        signal::binary_node_set_content(tree, enc_node, content);
         added += 1;
         if is_prekey { pkmsg_count += 1; }
         if device_jid.device == 0 { primary_ok = true; }
@@ -133,20 +133,20 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, "not logged in or empty recipient");
         return false;
     }
-    let recipient_pn = new_user_jid(recipient_phone);
+    let recipient_pn = signal::new_user_jid(recipient_phone);
     var chat = recipient_pn;
     let info_users, info_ok = usync_users(
         transport, session, pending, ids, [recipient_pn], true, store);
     if info_ok {
         let info_index = usync_find_user(info_users, recipient_pn);
         if info_index >= 0 && info_users[info_index].has_lid {
-            chat = to_non_ad(info_users[info_index].lid);
-            result.chat_is_lid = chat.server == SERVER_HIDDEN;
+            chat = signal::to_non_ad(info_users[info_index].lid);
+            result.chat_is_lid = chat.server == signal::SERVER_HIDDEN;
         }
     }
-    var own_chat = new_user_jid(device.jid_user);
+    var own_chat = signal::new_user_jid(device.jid_user);
     if device.lid_user.len > 0 && result.chat_is_lid {
-        own_chat = new_jid(device.lid_user, SERVER_HIDDEN);
+        own_chat = signal::new_jid(device.lid_user, signal::SERVER_HIDDEN);
     }
     let device_users, devices_ok = usync_users(
         transport, session, pending, ids, [chat, own_chat], false, store);
@@ -175,12 +175,12 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
     }
     var need_bundles: JID[>..] = [];
     for device_jid in recipient_devices {
-        if !signal_has_session(store, device_jid) {
+        if !signal::signal_has_session(store, device_jid) {
             need_bundles.push(device_jid);
         }
     }
     for device_jid in own_devices {
-        if !signal_has_session(store, device_jid) {
+        if !signal::signal_has_session(store, device_jid) {
             need_bundles.push(device_jid);
         }
     }
@@ -193,7 +193,7 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
         }
         for bundle_result in bundles {
             if bundle_result.ok {
-                signal_process_bundle(
+                signal::signal_process_bundle(
                     store, device, bundle_result.jid, bundle_result.bundle);
             }
         }
@@ -202,16 +202,16 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
     if !id_ok { return false; }
     result.id = message_id;
     var tree = BinaryNodeTree {};
-    let root = binary_node_add(tree, -1, "message");
-    binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type",
+    let root = signal::binary_node_add(tree, -1, "message");
+    signal::binary_node_add_attribute(tree, root, "id", message_id);
+    signal::binary_node_add_attribute(tree, root, "type",
         if stanza_type == "interactive" { "text" } else { stanza_type });
     binary_node_add_jid_attribute(tree, root, "to", chat);
     if result.chat_is_lid {
         binary_node_add_jid_attribute(
             tree, root, "peer_recipient_pn", recipient_pn);
     }
-    let participants_node = binary_node_add(tree, root, "participants");
+    let participants_node = signal::binary_node_add(tree, root, "participants");
     let recipient_added, recipient_pkmsg, recipient_ok =
         encrypt_typed_media_for_devices(
             tree, participants_node, device, store, recipient_devices,
@@ -226,7 +226,7 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
     if own_devices.len > 0 {
         let own_added, own_pkmsg, _ = encrypt_typed_media_for_devices(
             tree, participants_node, device, store, own_devices,
-            wa_device_sent_message_bytes(jid_string(chat), message_bytes),
+            wa_device_sent_message_bytes(signal::jid_string(chat), message_bytes),
             media_type, stanza_type, false);
         result.participants += own_added;
         result.devices += own_added;
@@ -238,19 +238,19 @@ fn send_dm_prepared_message(transport: Transport&, session: NoiseSession&,
         return false;
     }
     if result.pkmsg_count > 0 {
-        let identity_node = binary_node_add(tree, root, "device-identity");
-        binary_node_set_content(
+        let identity_node = signal::binary_node_add(tree, root, "device-identity");
+        signal::binary_node_set_content(
             tree, identity_node, device.account_identity);
     }
     if stanza_type == "interactive" {
         add_native_flow_biz_node(tree, root);
     }
-    let token, token_ok = signal_privacy_token(store, chat);
+    let token, token_ok = signal::signal_privacy_token(store, chat);
     if token_ok && token.len > 0 {
-        let token_node = binary_node_add(tree, root, "tctoken");
-        binary_node_set_content(tree, token_node, token);
+        let token_node = signal::binary_node_add(tree, root, "tctoken");
+        signal::binary_node_set_content(tree, token_node, token);
     }
-    if store_path.len > 0 && !save_signal_store(store_path, store) {
+    if store_path.len > 0 && !signal::save_signal_store(store_path, store) {
         noise_set_error(session, "failed to save signal store");
         return false;
     }
@@ -280,7 +280,7 @@ fn send_group_prepared_message(transport: Transport&,
                              message_bytes: u8[:], stanza_type: u8[:],
                              media_type:    u8[:],
                              result: SendMediaResult&) -> bool {
-    if device.jid_user.len == 0 || group.server != SERVER_GROUP ||
+    if device.jid_user.len == 0 || group.server != signal::SERVER_GROUP ||
        group.user.len == 0 {
         noise_set_error(session, "not logged in or not a group");
         return false;
@@ -309,20 +309,20 @@ fn send_group_prepared_message(transport: Transport&,
         noise_set_error(session, "prekey bundle fetch failed");
         return false;
     }
-    let group_id = jid_string(group);
+    let group_id = signal::jid_string(group);
     let own = own_group_sender(device);
-    let record_index = sender_key_ensure_own(store, group_id, own);
+    let record_index = signal::sender_key_ensure_own(store, group_id, own);
     if record_index < 0 {
         noise_set_error(session, "sender key creation failed");
         return false;
     }
-    let distribution = wa_sender_key_distribution_bytes(
+    let distribution = signal::wa_sender_key_distribution_bytes(
         group_id,
-        sender_key_distribution_bytes(
+        signal::sender_key_distribution_bytes(
             store.sender_keys[record_index].states[0]));
-    let padded, pad_ok = wa_pad_message(message_bytes);
+    let padded, pad_ok = signal::wa_pad_message(message_bytes);
     if !pad_ok { return false; }
-    let skmsg, skmsg_ok = sender_key_encrypt(store, group_id, own, padded);
+    let skmsg, skmsg_ok = signal::sender_key_encrypt(store, group_id, own, padded);
     if !skmsg_ok {
         noise_set_error(session, "sender key encrypt failed");
         return false;
@@ -331,17 +331,17 @@ fn send_group_prepared_message(transport: Transport&,
     if !id_ok { return false; }
     result.id = message_id;
     var tree = BinaryNodeTree {};
-    let root = binary_node_add(tree, -1, "message");
-    binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type",
+    let root = signal::binary_node_add(tree, -1, "message");
+    signal::binary_node_add_attribute(tree, root, "id", message_id);
+    signal::binary_node_add_attribute(tree, root, "type",
         if stanza_type == "interactive" { "text" } else { stanza_type });
     binary_node_add_jid_attribute(tree, root, "to", group);
     if info.addressing_mode == "lid" {
-        binary_node_add_attribute(tree, root, "addressing_mode", "lid");
+        signal::binary_node_add_attribute(tree, root, "addressing_mode", "lid");
     }
-    binary_node_add_attribute(
+    signal::binary_node_add_attribute(
         tree, root, "phash", participant_list_hash(wire));
-    let participants_node = binary_node_add(tree, root, "participants");
+    let participants_node = signal::binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
         distribution, stanza_type);
@@ -357,21 +357,21 @@ fn send_group_prepared_message(transport: Transport&,
         return false;
     }
     if pkmsg_count > 0 {
-        let identity_node = binary_node_add(tree, root, "device-identity");
-        binary_node_set_content(
+        let identity_node = signal::binary_node_add(tree, root, "device-identity");
+        signal::binary_node_set_content(
             tree, identity_node, device.account_identity);
     }
-    let enc_node = binary_node_add(tree, root, "enc");
-    binary_node_add_attribute(tree, enc_node, "v", "2");
-    binary_node_add_attribute(tree, enc_node, "type", "skmsg");
+    let enc_node = signal::binary_node_add(tree, root, "enc");
+    signal::binary_node_add_attribute(tree, enc_node, "v", "2");
+    signal::binary_node_add_attribute(tree, enc_node, "type", "skmsg");
     if media_type.len > 0 {
-        binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
+        signal::binary_node_add_attribute(tree, enc_node, "mediatype", media_type);
     }
-    binary_node_set_content(tree, enc_node, skmsg);
+    signal::binary_node_set_content(tree, enc_node, skmsg);
     if stanza_type == "interactive" {
         add_native_flow_biz_node(tree, root);
     }
-    if store_path.len > 0 && !save_signal_store(store_path, store) {
+    if store_path.len > 0 && !signal::save_signal_store(store_path, store) {
         noise_set_error(session, "failed to save signal store");
         return false;
     }

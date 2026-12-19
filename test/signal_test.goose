@@ -1,10 +1,11 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import os;
 
 
 fn bundle_for(device: goose_wa::DeviceIdentity,
               store: goose_wa::SignalStore&) -> goose_wa::PreKeyBundle {
-    var bundle = goose_wa::empty_prekey_bundle();
+    var bundle = signal::empty_prekey_bundle();
     bundle.registration_id = device.registration_id;
     bundle.signed_prekey_id = device.signed_prekey_id;
     bundle.signed_prekey_pub = device.signed_prekey.pub;
@@ -21,12 +22,12 @@ fn bundle_for(device: goose_wa::DeviceIdentity,
 fn encrypt_text(store: goose_wa::SignalStore&,
                 device: goose_wa::DeviceIdentity, to: goose_wa::JID,
                 text: u8[:]) -> u8[>..], bool {
-    let index = goose_wa::signal_session_for_jid(store, to);
+    let index = signal::signal_session_for_jid(store, to);
     let padded, pad_ok =
-        goose_wa::wa_pad_message(goose_wa::wa_text_message_bytes(text));
+        signal::wa_pad_message(signal::wa_text_message_bytes(text));
     assert(pad_ok);
     let content, is_prekey, encrypt_ok =
-        goose_wa::signal_encrypt(store.sessions[index], device, padded);
+        signal::signal_encrypt(store.sessions[index], device, padded);
     assert(encrypt_ok);
     return content, is_prekey;
 }
@@ -34,28 +35,28 @@ fn encrypt_text(store: goose_wa::SignalStore&,
 fn decrypt_text(store: goose_wa::SignalStore&,
                 device: goose_wa::DeviceIdentity, from: goose_wa::JID,
                 enc_type: u8[:], content: u8[:]) -> u8[>..], bool {
-    let padded, decrypt_ok = goose_wa::decrypt_enc_node(
+    let padded, decrypt_ok = signal::decrypt_enc_node(
         store, device, from, enc_type, content);
     if !decrypt_ok { return [], false; }
-    let plaintext, unpad_ok = goose_wa::wa_unpad_message(padded);
+    let plaintext, unpad_ok = signal::wa_unpad_message(padded);
     assert(unpad_ok);
-    return goose_wa::wa_parse_text_message(plaintext);
+    return signal::wa_parse_text_message(plaintext);
 }
 
 fn main() {
-    let alice, alice_ok = goose_wa::new_device_identity();
-    let bob, bob_ok = goose_wa::new_device_identity();
+    let alice, alice_ok = signal::new_device_identity();
+    let bob, bob_ok = signal::new_device_identity();
     assert(alice_ok && bob_ok);
-    let alice_jid = goose_wa::new_jid("111111111111111", "lid");
-    let bob_jid = goose_wa::new_jid("222222222222222", "lid");
+    let alice_jid = signal::new_jid("111111111111111", "lid");
+    let bob_jid = signal::new_jid("222222222222222", "lid");
     var alice_store = goose_wa::SignalStore {};
     var bob_store = goose_wa::SignalStore {};
     let generated, generated_ok =
-        goose_wa::signal_generate_prekeys(bob_store, 5);
+        signal::signal_generate_prekeys(bob_store, 5);
     assert(generated_ok && generated == 5);
     let bob_prekeys_before = bob_store.prekeys.len;
 
-    assert(goose_wa::signal_process_bundle(
+    assert(signal::signal_process_bundle(
         alice_store, alice, bob_jid, bundle_for(bob, bob_store)));
     let first, first_is_prekey =
         encrypt_text(alice_store, alice, bob_jid, "halo bob");
@@ -99,9 +100,9 @@ fn main() {
         decrypt_text(bob_store, bob, alice_jid, "msg", fifth);
     assert(fifth_ok && fifth_text == "kelima");
 
-    let bytes = goose_wa::signal_store_bytes(alice_store);
+    let bytes = signal::signal_store_bytes(alice_store);
     var reloaded = goose_wa::SignalStore {};
-    assert(goose_wa::signal_store_from_bytes(bytes, reloaded));
+    assert(signal::signal_store_from_bytes(bytes, reloaded));
     assert(reloaded.sessions.len == 1);
     let after_reload, _ =
         encrypt_text(bob_store, bob, alice_jid, "setelah reload");
@@ -109,32 +110,32 @@ fn main() {
         decrypt_text(reloaded, alice, bob_jid, "msg", after_reload);
     assert(reload_ok && reload_text == "setelah reload");
 
-    goose_wa::signal_store_privacy_token(
+    signal::signal_store_privacy_token(
         reloaded, "222222222222222", "lid", "token-bytes", 12345);
     let token, token_ok =
-        goose_wa::signal_privacy_token(reloaded, bob_jid);
+        signal::signal_privacy_token(reloaded, bob_jid);
     assert(token_ok && token == "token-bytes");
 
-    let dsm = goose_wa::wa_device_sent_text_bytes(
+    let dsm = signal::wa_device_sent_text_bytes(
         "222222222222222@lid", "salinan sendiri");
-    let dsm_text, dsm_ok = goose_wa::wa_parse_text_message(dsm);
+    let dsm_text, dsm_ok = signal::wa_parse_text_message(dsm);
     assert(dsm_ok && dsm_text == "salinan sendiri");
 
     var tree = goose_wa::BinaryNodeTree {};
-    let user_node = goose_wa::binary_node_add(tree, -1, "user");
+    let user_node = signal::binary_node_add(tree, -1, "user");
     let registration_node =
-        goose_wa::binary_node_add(tree, user_node, "registration");
+        signal::binary_node_add(tree, user_node, "registration");
     var registration: u8[4] = [0, 0, 0, 42];
-    goose_wa::binary_node_set_content(tree, registration_node, registration);
+    signal::binary_node_set_content(tree, registration_node, registration);
     let identity_node =
-        goose_wa::binary_node_add(tree, user_node, "identity");
-    goose_wa::binary_node_set_content(tree, identity_node, bob.identity.pub);
-    goose_wa::add_prekey_node(
+        signal::binary_node_add(tree, user_node, "identity");
+    signal::binary_node_set_content(tree, identity_node, bob.identity.pub);
+    signal::add_prekey_node(
         tree, user_node, "key", 7, bob_store.prekeys[0].key_pair.pub, "");
-    goose_wa::add_prekey_node(
+    signal::add_prekey_node(
         tree, user_node, "skey", bob.signed_prekey_id,
         bob.signed_prekey.pub, bob.signed_prekey_sig);
-    let bundle, bundle_ok = goose_wa::parse_prekey_bundle(tree, user_node, 0);
+    let bundle, bundle_ok = signal::parse_prekey_bundle(tree, user_node, 0);
     assert(bundle_ok);
     assert(bundle.registration_id == 42);
     assert(bundle.has_prekey && bundle.prekey_id == 7);
@@ -143,9 +144,9 @@ fn main() {
 
     let path = "/tmp/goose-wa-signal-test.bin";
     delete_file(path);
-    assert(goose_wa::save_signal_store(path, bob_store));
+    assert(signal::save_signal_store(path, bob_store));
     var loaded = goose_wa::SignalStore {};
-    assert(goose_wa::load_signal_store(path, loaded));
+    assert(signal::load_signal_store(path, loaded));
     assert(loaded.sessions.len == bob_store.sessions.len);
     assert(loaded.prekeys.len == bob_store.prekeys.len);
     delete_file(path);

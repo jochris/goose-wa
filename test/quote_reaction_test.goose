@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn main() {
     var webp: u8[>..] = [];
@@ -49,7 +50,7 @@ fn main() {
     assert(cursor == retagged.len);
 
     let quoted = goose_wa::quoted_text_message(
-        "3EB0ABC", goose_wa::new_user_jid("6281234567890"), "test");
+        "3EB0ABC", signal::new_user_jid("6281234567890"), "test");
     let quoted_bytes =
         goose_wa::wa_quoted_text_message_bytes("test", quoted);
     var parsed_quoted = goose_wa::QuotedMessage {};
@@ -58,13 +59,13 @@ fn main() {
     assert(parsed_quoted.participant.user == "6281234567890");
     assert(parsed_quoted.participant.server == "s.whatsapp.net");
     assert(parsed_quoted.text == "test");
-    let text, text_ok = goose_wa::wa_parse_text_message(quoted_bytes);
+    let text, text_ok = signal::wa_parse_text_message(quoted_bytes);
     assert(text_ok);
     assert(text == "test");
 
     var group_quoted = quoted;
     group_quoted.remote_jid =
-        goose_wa::new_group_jid("120363000000000000");
+        signal::new_group_jid("120363000000000000");
     let group_bytes =
         goose_wa::wa_quoted_text_message_bytes("test", group_quoted);
     var parsed_group_quoted = goose_wa::QuotedMessage {};
@@ -73,8 +74,8 @@ fn main() {
     assert(parsed_group_quoted.remote_jid.user == "120363000000000000");
 
     let reaction_bytes = goose_wa::wa_reaction_message_bytes(
-        goose_wa::new_user_jid("6281234567890"),
-        goose_wa::new_user_jid("6281234567890"), true, "3EB0ABC",
+        signal::new_user_jid("6281234567890"),
+        signal::new_user_jid("6281234567890"), true, "3EB0ABC",
         "🔥", 1797580000000);
     var parsed_reaction = goose_wa::ReactionInfo {};
     assert(goose_wa::parse_reaction_info(reaction_bytes, parsed_reaction));
@@ -85,8 +86,8 @@ fn main() {
     assert(parsed_reaction.target_chat.user == "6281234567890");
 
     let group_reaction_bytes = goose_wa::wa_reaction_message_bytes(
-        goose_wa::new_group_jid("120363000000000000"),
-        goose_wa::new_user_jid("6281234567890"), false, "3EB0DEF",
+        signal::new_group_jid("120363000000000000"),
+        signal::new_user_jid("6281234567890"), false, "3EB0DEF",
         "", 1797580000001);
     var parsed_group_reaction = goose_wa::ReactionInfo {};
     assert(goose_wa::parse_reaction_info(
@@ -99,8 +100,8 @@ fn main() {
            "6281234567890");
 
     let own_group_reaction_bytes = goose_wa::wa_reaction_message_bytes(
-        goose_wa::new_group_jid("120363000000000000"),
-        goose_wa::new_jid("159494432633032", goose_wa::SERVER_HIDDEN),
+        signal::new_group_jid("120363000000000000"),
+        signal::new_jid("159494432633032", signal::SERVER_HIDDEN),
         true, "3EB0GHI", "🔥", 1797580000002);
     var parsed_own_group_reaction = goose_wa::ReactionInfo {};
     assert(goose_wa::parse_reaction_info(
@@ -109,5 +110,5 @@ fn main() {
     assert(parsed_own_group_reaction.target_participant.user ==
            "159494432633032");
     assert(parsed_own_group_reaction.target_participant.server ==
-           goose_wa::SERVER_HIDDEN);
+           signal::SERVER_HIDDEN);
 }

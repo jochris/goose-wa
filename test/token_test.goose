@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn main() {
     assert(goose_wa::CODEC_DICT_VERSION == 3);

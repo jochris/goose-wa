@@ -2,13 +2,13 @@ namespace goose_wa;
 
 fn is_lid_jid(jid: JID) -> bool {
     return jid.user.len > 0 &&
-           (jid.server == SERVER_HIDDEN || jid.server == SERVER_HOSTED_LID);
+           (jid.server == signal::SERVER_HIDDEN || jid.server == signal::SERVER_HOSTED_LID);
 }
 
 fn is_pn_jid(jid: JID) -> bool {
     return jid.user.len > 0 &&
-           (jid.server == SERVER_USER || jid.server == SERVER_LEGACY_USER ||
-            jid.server == SERVER_HOSTED);
+           (jid.server == signal::SERVER_USER || jid.server == signal::SERVER_LEGACY_USER ||
+            jid.server == signal::SERVER_HOSTED);
 }
 
 fn lid_pn_remember(store: SignalStore&, lid: JID, pn: JID) -> bool {
@@ -44,7 +44,7 @@ fn resolve_lid_to_pn(store: SignalStore&, jid: JID) -> JID, bool {
     if !is_lid_jid(jid) { return JID { .. }, false; }
     for mapping in store.lid_mappings {
         if mapping.lid == jid.user {
-            return with_device(new_user_jid(mapping.pn), jid.device), true;
+            return signal::with_device(signal::new_user_jid(mapping.pn), jid.device), true;
         }
     }
     return JID { .. }, false;
@@ -55,7 +55,7 @@ fn resolve_pn_to_lid(store: SignalStore&, jid: JID) -> JID, bool {
     if !is_pn_jid(jid) { return JID { .. }, false; }
     for mapping in store.lid_mappings {
         if mapping.pn == jid.user {
-            return with_device(new_jid(mapping.lid, SERVER_HIDDEN),
+            return signal::with_device(signal::new_jid(mapping.lid, signal::SERVER_HIDDEN),
                                jid.device), true;
         }
     }
@@ -118,6 +118,6 @@ fn lid_pn_remember_own(store: SignalStore&, device: DeviceIdentity)
         return false;
     }
     return lid_pn_remember(
-        store, new_jid(device.lid_user, SERVER_HIDDEN),
-        new_user_jid(device.jid_user));
+        store, signal::new_jid(device.lid_user, signal::SERVER_HIDDEN),
+        signal::new_user_jid(device.jid_user));
 }

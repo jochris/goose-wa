@@ -4,7 +4,7 @@ fn codec_append_node(data: const u8[:], at: i64, parent: i64,
                      tree:       BinaryNodeTree&,
                      dictionary: CodecTokenDictionary&,
                      use_dictionary: bool) -> i64, i64, i64, bool {
-    let field_count, list_end, list_ok = codec_read_list_header(data, at);
+    let field_count, list_end, list_ok = signal::codec_read_list_header(data, at);
     if !list_ok || field_count < 1 { return -1, at, 0, false; }
     let tag, tag_end, tag_ok =
         codec_decode_string_options(data, list_end, dictionary, use_dictionary);
@@ -89,10 +89,10 @@ fn codec_append_node(data: const u8[:], at: i64, parent: i64,
     var child_count: i64 = 0;
     if has_content {
         if cursor >= data.len { return -1, at, 0, false; }
-        if data[cursor] == CODEC_LIST_EMPTY || data[cursor] == CODEC_LIST_8 ||
+        if data[cursor] == signal::CODEC_LIST_EMPTY || data[cursor] == CODEC_LIST_8 ||
            data[cursor] == CODEC_LIST_16 {
             let parsed_count, list_content_end, children_ok =
-                codec_read_list_header(data, cursor);
+                signal::codec_read_list_header(data, cursor);
             if !children_ok { return -1, at, 0, false; }
             child_count = parsed_count;
             tree.nodes[node_index].children_present = true;
@@ -117,12 +117,12 @@ fn codec_decode_nodes_internal(data: const u8[:], at: i64,
                                tree:       BinaryNodeTree&,
                                dictionary: CodecTokenDictionary&,
                                use_dictionary: bool) -> i64, bool {
-    codec_clear_node_tree(tree);
+    signal::codec_clear_node_tree(tree);
     if at < 0 || at >= data.len { return at, false; }
     var frames: BinaryNodeFrame[>..] = [];
     let root_index, root_end, root_children, root_ok =
         codec_append_node(data, at, -1, tree, dictionary, use_dictionary);
-    if !root_ok { codec_clear_node_tree(tree); return at, false; }
+    if !root_ok { signal::codec_clear_node_tree(tree); return at, false; }
     if root_children > 0 {
         frames.push(BinaryNodeFrame { node_index: root_index, remaining: root_children });
     }
@@ -138,7 +138,7 @@ fn codec_decode_nodes_internal(data: const u8[:], at: i64,
             codec_append_node(
                 data, cursor, parent, tree, dictionary, use_dictionary);
         if !child_ok {
-            codec_clear_node_tree(tree);
+            signal::codec_clear_node_tree(tree);
             return at, false;
         }
         cursor = child_end;

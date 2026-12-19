@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import os;
 
 fn count_commas(data: u8[:]) -> i64 {
@@ -10,18 +11,18 @@ fn count_commas(data: u8[:]) -> i64 {
 }
 
 fn main() {
-    let device, device_ok = goose_wa::new_device_identity();
+    let device, device_ok = signal::new_device_identity();
     assert(device_ok);
 
     var tree = goose_wa::BinaryNodeTree {};
-    let root = goose_wa::binary_node_add(tree, -1, "iq");
-    goose_wa::binary_node_add_attribute(tree, root, "id", "pair-1");
-    goose_wa::binary_node_add_attribute(tree, root, "type", "set");
-    let pair_device = goose_wa::binary_node_add(tree, root, "pair-device");
-    let ref_one = goose_wa::binary_node_add(tree, pair_device, "ref");
-    goose_wa::binary_node_set_content(tree, ref_one, "ref-one");
-    let ref_two = goose_wa::binary_node_add(tree, pair_device, "ref");
-    goose_wa::binary_node_set_content(tree, ref_two, "ref-two");
+    let root = signal::binary_node_add(tree, -1, "iq");
+    signal::binary_node_add_attribute(tree, root, "id", "pair-1");
+    signal::binary_node_add_attribute(tree, root, "type", "set");
+    let pair_device = signal::binary_node_add(tree, root, "pair-device");
+    let ref_one = signal::binary_node_add(tree, pair_device, "ref");
+    signal::binary_node_set_content(tree, ref_one, "ref-one");
+    let ref_two = signal::binary_node_add(tree, pair_device, "ref");
+    signal::binary_node_set_content(tree, ref_two, "ref-two");
     assert(goose_wa::pair_qr_ref_count(tree) == 2);
     let first_ref, first_ref_ok = goose_wa::pair_qr_ref_at(tree, 0);
     assert(first_ref_ok && first_ref == "ref-one");
@@ -53,14 +54,14 @@ fn main() {
            goose_wa::PairWaitStatus.QrRefreshed);
     assert(qr.active && goose_wa::pair_qr_remaining(qr) == 2);
     var ping = goose_wa::BinaryNodeTree {};
-    let ping_root = goose_wa::binary_node_add(ping, -1, "iq");
-    goose_wa::binary_node_add_attribute(ping, ping_root, "id", "ping-1");
-    goose_wa::binary_node_add(ping, ping_root, "ping");
+    let ping_root = signal::binary_node_add(ping, -1, "iq");
+    signal::binary_node_add_attribute(ping, ping_root, "id", "ping-1");
+    signal::binary_node_add(ping, ping_root, "ping");
     assert(goose_wa::pairing_handle_node(
         transport, session, mutable_device, pairing, qr, ping) ==
            goose_wa::PairWaitStatus.Waiting);
     var ended = goose_wa::BinaryNodeTree {};
-    goose_wa::binary_node_add(ended, -1, "failure");
+    signal::binary_node_add(ended, -1, "failure");
     assert(goose_wa::pairing_handle_node(
         transport, session, mutable_device, pairing, qr, ended) ==
            goose_wa::PairWaitStatus.StreamEnded);
@@ -72,16 +73,16 @@ fn main() {
     paired.account_identity = "account-identity";
     var logout = goose_wa::BinaryNodeTree {};
     assert(goose_wa::logout_node(paired, "logout-1", logout));
-    assert(goose_wa::node_tag(logout, 0) == "iq");
-    let xmlns, xmlns_ok = goose_wa::node_attribute(logout, 0, "xmlns");
+    assert(signal::node_tag(logout, 0) == "iq");
+    let xmlns, xmlns_ok = signal::node_attribute(logout, 0, "xmlns");
     assert(xmlns_ok && xmlns == "md");
-    let remove = goose_wa::node_child(logout, 0, "remove-companion-device");
+    let remove = signal::node_child(logout, 0, "remove-companion-device");
     assert(remove >= 0);
     let reason, reason_ok =
-        goose_wa::node_attribute(logout, remove, "reason");
+        signal::node_attribute(logout, remove, "reason");
     assert(reason_ok && reason == "user_initiated");
     let jid_user, jid_server, jid_device, jid_ok =
-        goose_wa::node_jid_attribute(logout, remove, "jid");
+        signal::node_jid_attribute(logout, remove, "jid");
     assert(jid_ok && jid_user == "6281234567890");
     assert(jid_server == "s.whatsapp.net" && jid_device == 9);
     var unpaired = device;
@@ -93,47 +94,47 @@ fn main() {
     assert(paired.account_identity.len == 0);
 
     var store = goose_wa::SignalStore {};
-    let ready, ready_ok = goose_wa::store_generate_prekeys(store, 5);
+    let ready, ready_ok = signal::store_generate_prekeys(store, 5);
     assert(ready_ok && ready == 5);
-    assert(goose_wa::store_prekey_count(store) == 5);
-    assert(goose_wa::store_ready_prekey_count(store) == 5);
+    assert(signal::store_prekey_count(store) == 5);
+    assert(signal::store_ready_prekey_count(store) == 5);
     let first_prekey_id = store.prekeys[0].id;
-    assert(goose_wa::store_has_prekey(store, first_prekey_id));
-    assert(goose_wa::store_mark_prekey_uploaded(store, first_prekey_id));
-    assert(goose_wa::store_uploaded_prekey_count(store) == 1);
-    assert(goose_wa::store_prune_uploaded_prekeys(store) == 1);
-    assert(goose_wa::store_delete_prekey(store, store.prekeys[0].id));
-    assert(!goose_wa::store_delete_prekey(store, 999999));
-    assert(goose_wa::store_prekey_count(store) == 3);
+    assert(signal::store_has_prekey(store, first_prekey_id));
+    assert(signal::store_mark_prekey_uploaded(store, first_prekey_id));
+    assert(signal::store_uploaded_prekey_count(store) == 1);
+    assert(signal::store_prune_uploaded_prekeys(store) == 1);
+    assert(signal::store_delete_prekey(store, store.prekeys[0].id));
+    assert(!signal::store_delete_prekey(store, 999999));
+    assert(signal::store_prekey_count(store) == 3);
 
-    let alice = goose_wa::with_device(
-        goose_wa::new_user_jid("6281111111111"), 2);
-    let alice_main = goose_wa::new_user_jid("6281111111111");
-    goose_wa::signal_session_for_jid(store, alice);
-    goose_wa::signal_session_for_jid(store, alice_main);
-    assert(goose_wa::store_session_count(store) == 2);
-    assert(!goose_wa::store_has_session(store, alice));
-    assert(goose_wa::store_prune_unestablished_sessions(store) == 2);
-    goose_wa::signal_session_for_jid(store, alice);
-    goose_wa::signal_session_for_jid(store, alice_main);
-    assert(goose_wa::store_delete_session(store, alice));
-    assert(goose_wa::store_session_count(store) == 1);
-    assert(goose_wa::store_delete_sessions_for_user(store, alice) == 1);
-    assert(goose_wa::store_session_count(store) == 0);
+    let alice = signal::with_device(
+        signal::new_user_jid("6281111111111"), 2);
+    let alice_main = signal::new_user_jid("6281111111111");
+    signal::signal_session_for_jid(store, alice);
+    signal::signal_session_for_jid(store, alice_main);
+    assert(signal::store_session_count(store) == 2);
+    assert(!signal::store_has_session(store, alice));
+    assert(signal::store_prune_unestablished_sessions(store) == 2);
+    signal::signal_session_for_jid(store, alice);
+    signal::signal_session_for_jid(store, alice_main);
+    assert(signal::store_delete_session(store, alice));
+    assert(signal::store_session_count(store) == 1);
+    assert(signal::store_delete_sessions_for_user(store, alice) == 1);
+    assert(signal::store_session_count(store) == 0);
 
     let group = "120363000000000000@g.us";
-    let own = goose_wa::new_user_jid("6281234567890");
-    goose_wa::sender_key_ensure_own(store, group, own);
-    assert(goose_wa::store_sender_key_count(store) == 1);
-    assert(goose_wa::store_has_sender_key(store, group, own));
-    assert(goose_wa::store_delete_sender_key(store, group, own));
-    goose_wa::sender_key_ensure_own(store, group, own);
-    goose_wa::sender_key_ensure_own(store, "120363111111111111@g.us", own);
-    assert(goose_wa::store_clear_sender_keys_for_group(store, group) == 1);
-    assert(goose_wa::store_clear_sender_keys(store) == 1);
+    let own = signal::new_user_jid("6281234567890");
+    signal::sender_key_ensure_own(store, group, own);
+    assert(signal::store_sender_key_count(store) == 1);
+    assert(signal::store_has_sender_key(store, group, own));
+    assert(signal::store_delete_sender_key(store, group, own));
+    signal::sender_key_ensure_own(store, group, own);
+    signal::sender_key_ensure_own(store, "120363111111111111@g.us", own);
+    assert(signal::store_clear_sender_keys_for_group(store, group) == 1);
+    assert(signal::store_clear_sender_keys(store) == 1);
 
-    let lid = goose_wa::new_jid("111111111111111", "lid");
-    let pn = goose_wa::new_user_jid("6281111111111");
+    let lid = signal::new_jid("111111111111111", "lid");
+    let pn = signal::new_user_jid("6281111111111");
     assert(goose_wa::store_remember_lid_pn(store, lid, pn));
     assert(goose_wa::store_lid_mapping_count(store) == 1);
     assert(goose_wa::store_forget_lid(store, lid));
@@ -143,7 +144,7 @@ fn main() {
     assert(goose_wa::store_clear_lid_mappings(store) == 1);
     assert(goose_wa::store_remember_lid_pn(store, lid, pn));
 
-    let stats = goose_wa::store_stats(store);
+    let stats = signal::store_stats(store);
     assert(stats.prekeys == 3);
     assert(stats.lid_mappings == 1);
     assert(stats.sessions == 0 && stats.sender_keys == 0);
@@ -154,19 +155,19 @@ fn main() {
     let backup, backup_ok =
         goose_wa::store_backup_bytes(backup_device, store);
     assert(backup_ok && backup[..5] == "GWBAK");
-    var restored_device = goose_wa::empty_device_identity();
+    var restored_device = signal::empty_device_identity();
     var restored_store = goose_wa::SignalStore {};
     assert(goose_wa::store_backup_from_bytes(
         backup, restored_device, restored_store));
     assert(restored_device.jid_user == "6281234567890");
     assert(restored_device.device_id == 9);
     assert(restored_device.identity.pub == backup_device.identity.pub);
-    assert(goose_wa::store_prekey_count(restored_store) == 3);
+    assert(signal::store_prekey_count(restored_store) == 3);
     assert(goose_wa::store_lid_mapping_count(restored_store) == 1);
     var tampered: u8[>..] = [];
     tampered.append(backup);
     tampered[10] = tampered[10] ^ 255;
-    var tamper_device = goose_wa::empty_device_identity();
+    var tamper_device = signal::empty_device_identity();
     var tamper_store = goose_wa::SignalStore {};
     assert(!goose_wa::store_backup_from_bytes(
         tampered, tamper_device, tamper_store));
@@ -181,17 +182,17 @@ fn main() {
     assert(goose_wa::restore_store_backup(
         backup_path, identity_path, store_path));
     let loaded_identity, loaded_identity_ok =
-        goose_wa::load_device_identity(identity_path);
+        signal::load_device_identity(identity_path);
     assert(loaded_identity_ok);
     assert(loaded_identity.jid_user == "6281234567890");
     var loaded_store = goose_wa::SignalStore {};
-    assert(goose_wa::load_signal_store(store_path, loaded_store));
-    assert(goose_wa::store_prekey_count(loaded_store) == 3);
+    assert(signal::load_signal_store(store_path, loaded_store));
+    assert(signal::store_prekey_count(loaded_store) == 3);
     let second_backup_path = "/tmp/goose-wa-backup-test-2.bin";
     delete_file(second_backup_path);
     assert(goose_wa::backup_store_files(
         identity_path, store_path, second_backup_path));
-    var second_device = goose_wa::empty_device_identity();
+    var second_device = signal::empty_device_identity();
     var second_store = goose_wa::SignalStore {};
     assert(goose_wa::load_store_backup(
         second_backup_path, second_device, second_store));
@@ -201,9 +202,9 @@ fn main() {
     delete_file(identity_path);
     delete_file(store_path);
 
-    let cleared = goose_wa::store_clear_all(store);
+    let cleared = signal::store_clear_all(store);
     assert(cleared.prekeys == 3 && cleared.lid_mappings == 1);
-    assert(goose_wa::store_prekey_count(store) == 0);
-    assert(goose_wa::store_clear_prekeys(store) == 0);
+    assert(signal::store_prekey_count(store) == 0);
+    assert(signal::store_clear_prekeys(store) == 0);
     print("ok");
 }

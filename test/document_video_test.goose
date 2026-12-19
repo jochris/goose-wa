@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn append_be_u32(out: u8[>..]&, value: i64) {
     out.push(((value >> 24) & 255) as! u8);
@@ -146,10 +147,10 @@ fn main() {
     assert(video.gif_playback);
 
     var dsm_inner: u8[>..] = [];
-    goose_wa::proto_field_bytes(dsm_inner, 1, "628123456789@s.whatsapp.net");
-    goose_wa::proto_field_bytes(dsm_inner, 2, vid_message);
+    signal::proto_field_bytes(dsm_inner, 1, "628123456789@s.whatsapp.net");
+    signal::proto_field_bytes(dsm_inner, 2, vid_message);
     var wrapped: u8[>..] = [];
-    goose_wa::proto_field_bytes(wrapped, 31, dsm_inner);
+    signal::proto_field_bytes(wrapped, 31, dsm_inner);
     var wrapped_video = goose_wa::VideoInfo {};
     assert(goose_wa::parse_video_info(wrapped, wrapped_video));
     assert(wrapped_video.direct_path == vid_uploaded.direct_path);

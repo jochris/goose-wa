@@ -1,14 +1,15 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import os;
 
 
 fn encrypt_group_text(store: goose_wa::SignalStore&, group: u8[:],
                       own: goose_wa::JID, text: u8[:]) -> u8[>..] {
     let padded, pad_ok =
-        goose_wa::wa_pad_message(goose_wa::wa_text_message_bytes(text));
+        signal::wa_pad_message(signal::wa_text_message_bytes(text));
     assert(pad_ok);
     let content, encrypt_ok =
-        goose_wa::sender_key_encrypt(store, group, own, padded);
+        signal::sender_key_encrypt(store, group, own, padded);
     assert(encrypt_ok);
     return content;
 }
@@ -17,34 +18,34 @@ fn decrypt_group_text(store: goose_wa::SignalStore&, group: u8[:],
                       sender: goose_wa::JID, content: u8[:])
     -> u8[>..], bool {
     let padded, decrypt_ok =
-        goose_wa::sender_key_decrypt(store, group, sender, content);
+        signal::sender_key_decrypt(store, group, sender, content);
     if !decrypt_ok { return [], false; }
-    let plaintext, unpad_ok = goose_wa::wa_unpad_message(padded);
+    let plaintext, unpad_ok = signal::wa_unpad_message(padded);
     assert(unpad_ok);
-    return goose_wa::wa_parse_text_message(plaintext);
+    return signal::wa_parse_text_message(plaintext);
 }
 
 fn main() {
     let group = "120363000000000000@g.us";
-    let alice = goose_wa::with_device(
-        goose_wa::new_jid("111111111111111", "lid"), 3);
-    let bob = goose_wa::with_device(
-        goose_wa::new_jid("222222222222222", "lid"), 0);
+    let alice = signal::with_device(
+        signal::new_jid("111111111111111", "lid"), 3);
+    let bob = signal::with_device(
+        signal::new_jid("222222222222222", "lid"), 0);
     var alice_store = goose_wa::SignalStore {};
     var bob_store = goose_wa::SignalStore {};
 
-    let record = goose_wa::sender_key_ensure_own(alice_store, group, alice);
+    let record = signal::sender_key_ensure_own(alice_store, group, alice);
     assert(record >= 0);
     let zeroth = encrypt_group_text(alice_store, group, alice, "nol");
-    let distribution = goose_wa::wa_sender_key_distribution_bytes(
+    let distribution = signal::wa_sender_key_distribution_bytes(
         group,
-        goose_wa::sender_key_distribution_bytes(
+        signal::sender_key_distribution_bytes(
             alice_store.sender_keys[record].states[0]));
 
     let axolotl, inside_group, distribution_ok =
-        goose_wa::wa_parse_sender_key_distribution(distribution);
+        signal::wa_parse_sender_key_distribution(distribution);
     assert(distribution_ok && inside_group == group);
-    assert(goose_wa::sender_key_process_distribution(
+    assert(signal::sender_key_process_distribution(
         bob_store, group, alice, axolotl));
 
     let _, zeroth_ok = decrypt_group_text(bob_store, group, alice, zeroth);
@@ -84,17 +85,17 @@ fn main() {
         bob_store, group, bob, fifth);
     assert(!wrong_sender_ok);
 
-    let bob_bytes = goose_wa::signal_store_bytes(bob_store);
+    let bob_bytes = signal::signal_store_bytes(bob_store);
     var bob_reloaded = goose_wa::SignalStore {};
-    assert(goose_wa::signal_store_from_bytes(bob_bytes, bob_reloaded));
+    assert(signal::signal_store_from_bytes(bob_bytes, bob_reloaded));
     assert(bob_reloaded.sender_keys.len == 1);
     let fifth_text, fifth_ok =
         decrypt_group_text(bob_reloaded, group, alice, fifth);
     assert(fifth_ok && fifth_text == "lima");
 
-    let alice_bytes = goose_wa::signal_store_bytes(alice_store);
+    let alice_bytes = signal::signal_store_bytes(alice_store);
     var alice_reloaded = goose_wa::SignalStore {};
-    assert(goose_wa::signal_store_from_bytes(alice_bytes, alice_reloaded));
+    assert(signal::signal_store_from_bytes(alice_bytes, alice_reloaded));
     let sixth = encrypt_group_text(alice_reloaded, group, alice, "enam");
     let sixth_text, sixth_ok =
         decrypt_group_text(bob_reloaded, group, alice, sixth);
@@ -106,8 +107,8 @@ fn main() {
         decrypt_group_text(bob_reloaded, group, alice, eighth);
     assert(eighth_ok && eighth_text == "delapan");
     var bob_again = goose_wa::SignalStore {};
-    assert(goose_wa::signal_store_from_bytes(
-        goose_wa::signal_store_bytes(bob_reloaded), bob_again));
+    assert(signal::signal_store_from_bytes(
+        signal::signal_store_bytes(bob_reloaded), bob_again));
     let seventh_text, seventh_ok =
         decrypt_group_text(bob_again, group, alice, seventh);
     assert(seventh_ok && seventh_text == "tujuh");
@@ -120,46 +121,46 @@ fn main() {
     v1.append([0, 0]);
     v1.append([0, 0]);
     var legacy = goose_wa::SignalStore {};
-    assert(goose_wa::signal_store_from_bytes(v1, legacy));
+    assert(signal::signal_store_from_bytes(v1, legacy));
     assert(legacy.next_prekey_id == 7);
     assert(legacy.sender_keys.len == 0);
-    let upgraded = goose_wa::signal_store_bytes(legacy);
+    let upgraded = signal::signal_store_bytes(legacy);
     assert(upgraded[4] == 3);
     var legacy_reloaded = goose_wa::SignalStore {};
-    assert(goose_wa::signal_store_from_bytes(upgraded, legacy_reloaded));
+    assert(signal::signal_store_from_bytes(upgraded, legacy_reloaded));
 
     let devices: goose_wa::JID[2] = [
-        goose_wa::new_user_jid("111"),
-        goose_wa::with_device(goose_wa::new_jid("222", "lid"), 1),
+        signal::new_user_jid("111"),
+        signal::with_device(signal::new_jid("222", "lid"), 1),
     ];
     assert(goose_wa::participant_list_hash(devices) == "2:uNItmLQh");
     let reversed: goose_wa::JID[2] = [devices[1], devices[0]];
     assert(goose_wa::participant_list_hash(reversed) == "2:uNItmLQh");
 
     var tree = goose_wa::BinaryNodeTree {};
-    let group_node = goose_wa::binary_node_add(tree, -1, "group");
-    goose_wa::binary_node_add_attribute(tree, group_node, "id",
+    let group_node = signal::binary_node_add(tree, -1, "group");
+    signal::binary_node_add_attribute(tree, group_node, "id",
                                         "120363000000000000");
-    goose_wa::binary_node_add_attribute(tree, group_node, "subject",
+    signal::binary_node_add_attribute(tree, group_node, "subject",
                                         "Grup Uji");
-    goose_wa::binary_node_add_attribute(tree, group_node,
+    signal::binary_node_add_attribute(tree, group_node,
                                         "addressing_mode", "lid");
     let first_participant =
-        goose_wa::binary_node_add(tree, group_node, "participant");
+        signal::binary_node_add(tree, group_node, "participant");
     goose_wa::binary_node_add_jid_attribute(
         tree, first_participant, "jid",
-        goose_wa::new_jid("111111111111111", "lid"));
+        signal::new_jid("111111111111111", "lid"));
     goose_wa::binary_node_add_jid_attribute(
         tree, first_participant, "phone_number",
-        goose_wa::new_user_jid("6281111111111"));
+        signal::new_user_jid("6281111111111"));
     let second_participant =
-        goose_wa::binary_node_add(tree, group_node, "participant");
+        signal::binary_node_add(tree, group_node, "participant");
     goose_wa::binary_node_add_jid_attribute(
         tree, second_participant, "jid",
-        goose_wa::new_user_jid("6282222222222"));
+        signal::new_user_jid("6282222222222"));
     goose_wa::binary_node_add_jid_attribute(
         tree, second_participant, "lid",
-        goose_wa::new_jid("222222222222222", "lid"));
+        signal::new_jid("222222222222222", "lid"));
     var info = goose_wa::GroupInfo { jid: goose_wa::JID { .. } };
     assert(goose_wa::parse_group_node(tree, group_node, info));
     assert(info.jid.server == "g.us");

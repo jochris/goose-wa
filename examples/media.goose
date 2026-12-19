@@ -1,13 +1,14 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import os;
 import std;
 
 fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     var out: u8[>..] = [];
-    out.append(goose_wa::node_tag(tree, 0));
+    out.append(signal::node_tag(tree, 0));
     let keys: const u8[:][4] = ["id", "type", "t", "error"];
     for key in keys {
-        let value, value_ok = goose_wa::node_attribute(tree, 0, key);
+        let value, value_ok = signal::node_attribute(tree, 0, key);
         if value_ok {
             out.append(" ");
             out.append(key);
@@ -52,7 +53,7 @@ fn download_incoming(transport: goose_wa::Transport&,
         print("image download could not be saved");
         return;
     }
-    let hash, hash_ok = goose_wa::sha256(plaintext);
+    let hash, hash_ok = signal::sha256(plaintext);
     var hash_text: u8[>..] = [];
     if hash_ok { hash_text.append(goose_wa::hex_encode_upper(hash)); }
     print("image downloaded bytes=", plaintext.len,
@@ -209,7 +210,7 @@ fn handle_node(transport: goose_wa::Transport&,
                device:  goose_wa::DeviceIdentity,
                store:   goose_wa::SignalStore&, store_path: u8[:],
                tree: goose_wa::BinaryNodeTree&) {
-    let tag = goose_wa::node_tag(tree, 0);
+    let tag = signal::node_tag(tree, 0);
     if tag == "message" {
         let incoming, _ = goose_wa::handle_incoming_message(
             transport, session, device, store, store_path, tree);
@@ -250,8 +251,8 @@ fn handle_node(transport: goose_wa::Transport&,
         return;
     }
     if tag == "receipt" {
-        let id, _ = goose_wa::node_attribute(tree, 0, "id");
-        let type_value, type_ok = goose_wa::node_attribute(tree, 0, "type");
+        let id, _ = signal::node_attribute(tree, 0, "id");
+        let type_value, type_ok = signal::node_attribute(tree, 0, "type");
         print("receipt id=", id, " type=",
               if type_ok { type_value } else { "delivery" });
         goose_wa::send_stanza_ack(transport, session, tree, 0);
@@ -260,7 +261,7 @@ fn handle_node(transport: goose_wa::Transport&,
     if tag == "notification" {
         let stored = goose_wa::handle_privacy_token_notification(store, tree);
         if stored > 0 {
-            goose_wa::save_signal_store(store_path, store);
+            signal::save_signal_store(store_path, store);
         }
         goose_wa::send_stanza_ack(transport, session, tree, 0);
         return;
@@ -269,7 +270,7 @@ fn handle_node(transport: goose_wa::Transport&,
         goose_wa::answer_ping(transport, session, tree);
         return;
     }
-    if tag == "iq" && goose_wa::node_child(tree, 0, "pair-device") >= 0 {
+    if tag == "iq" && signal::node_child(tree, 0, "pair-device") >= 0 {
         goose_wa::ack_pair_device(transport, session, tree);
         return;
     }
@@ -297,8 +298,8 @@ fn drain(transport: goose_wa::Transport&, session: goose_wa::NoiseSession&,
             }
             return;
         }
-        let offline_done = goose_wa::node_tag(tree, 0) == "ib" &&
-            goose_wa::node_child(tree, 0, "offline") >= 0;
+        let offline_done = signal::node_tag(tree, 0) == "ib" &&
+            signal::node_child(tree, 0, "offline") >= 0;
         handle_node(transport, session, pending, ids, device, store,
                     store_path, tree);
         if stop_offline && offline_done {
@@ -338,7 +339,7 @@ fn send_image(transport: goose_wa::Transport&,
     let result, send_ok = goose_wa::send_group_image_message(
         transport, session, pending, ids, device, store, store_path,
         group, plaintext, caption);
-    goose_wa::save_signal_store(store_path, store);
+    signal::save_signal_store(store_path, store);
     if !send_ok {
         print("group image send failed: ", session.error);
         return false;
@@ -349,7 +350,7 @@ fn send_image(transport: goose_wa::Transport&,
         let downloaded, download_error, download_ok =
             goose_wa::download_image_media(connection, result.image);
         if download_ok {
-            let hash, hash_ok = goose_wa::sha256(downloaded);
+            let hash, hash_ok = signal::sha256(downloaded);
             var hash_text: u8[>..] = [];
             if hash_ok {
                 hash_text.append(goose_wa::hex_encode_upper(hash));
@@ -389,7 +390,7 @@ fn send_dm_image(transport: goose_wa::Transport&,
     let result, send_ok = goose_wa::send_image_message(
         transport, session, pending, ids, device, store, store_path,
         recipient, plaintext, caption);
-    goose_wa::save_signal_store(store_path, store);
+    signal::save_signal_store(store_path, store);
     if !send_ok {
         print("dm image send failed: ", session.error);
         return false;
@@ -465,7 +466,7 @@ fn verify_uploaded_download(transport: goose_wa::Transport&,
         print("uploaded ", result.media_type, " download failed: ", error);
         return;
     }
-    let hash, hash_ok = goose_wa::sha256(downloaded);
+    let hash, hash_ok = signal::sha256(downloaded);
     var hash_text: u8[>..] = [];
     if hash_ok { hash_text.append(goose_wa::hex_encode_upper(hash)); }
     print("uploaded ", result.media_type,
@@ -505,7 +506,7 @@ fn send_typed_dm(transport: goose_wa::Transport&,
             transport, session, pending, ids, device, store, store_path,
             recipient, plaintext, seconds, kind == "voice");
     }
-    goose_wa::save_signal_store(store_path, store);
+    signal::save_signal_store(store_path, store);
     if !send_ok {
         print("dm ", kind, " send failed: ", session.error);
         return false;
@@ -551,7 +552,7 @@ fn send_typed_group(transport: goose_wa::Transport&,
             transport, session, pending, ids, device, store, store_path,
             group, plaintext, seconds, kind == "voice");
     }
-    goose_wa::save_signal_store(store_path, store);
+    signal::save_signal_store(store_path, store);
     if !send_ok {
         print("group ", kind, " send failed: ", session.error);
         return false;
@@ -699,7 +700,7 @@ fn main() {
             if parsed_ok && parsed >= 0 { wait_seconds = parsed; }
         }
     }
-    var device, device_ok = goose_wa::load_device_identity(identity_path);
+    var device, device_ok = signal::load_device_identity(identity_path);
     if !device_ok || device.jid_user.len == 0 {
         print("no paired identity in ", identity_path);
         exit(1);
@@ -708,7 +709,7 @@ fn main() {
     store_path.append(identity_path);
     store_path.append(".signal.bin");
     var store = goose_wa::SignalStore {};
-    if !goose_wa::load_or_create_signal_store(store_path, store) {
+    if !signal::load_or_create_signal_store(store_path, store) {
         print("signal store is corrupt: ", store_path);
         exit(1);
     }
@@ -734,14 +735,14 @@ fn main() {
                 print("receive failed before login: ", session.error);
                 break;
             }
-            let tag = goose_wa::node_tag(tree, 0);
+            let tag = signal::node_tag(tree, 0);
             if tag == "success" {
                 logged_in = true;
                 let lid_user, lid_server, lid_device, lid_ok =
-                    goose_wa::node_jid_attribute(tree, 0, "lid");
+                    signal::node_jid_attribute(tree, 0, "lid");
                 if lid_ok && lid_user.len > 0 && lid_user.len <= 32 {
                     device.lid_user = lid_user;
-                    goose_wa::save_device_identity(identity_path, device);
+                    signal::save_device_identity(identity_path, device);
                 }
                 print("login success");
                 break;
@@ -766,11 +767,11 @@ fn main() {
         }
         let server_count, count_ok = goose_wa::get_server_prekey_count(
             transport, session, pending, ids);
-        if count_ok && server_count < goose_wa::MIN_PREKEY_COUNT {
+        if count_ok && server_count < signal::MIN_PREKEY_COUNT {
             if goose_wa::upload_prekeys(
                 transport, session, pending, ids, device, store, store_path,
-                goose_wa::WANTED_PREKEY_COUNT) {
-                goose_wa::save_signal_store(store_path, store);
+                signal::WANTED_PREKEY_COUNT) {
+                signal::save_signal_store(store_path, store);
                 print("prekeys uploaded");
             }
         }
@@ -816,7 +817,7 @@ fn main() {
                     audio_seconds, caption);
             }
         } else if send_to.len > 0 {
-            let group, group_ok = goose_wa::parse_jid(send_to);
+            let group, group_ok = signal::parse_jid(send_to);
             if !group_ok || group.server != "g.us" {
                 print("not a group jid");
                 sent = false;
@@ -838,7 +839,7 @@ fn main() {
             drain(transport, session, pending, ids, device, store,
                   store_path, wait_seconds, false);
         }
-        goose_wa::save_signal_store(store_path, store);
+        signal::save_signal_store(store_path, store);
         goose_wa::noise_close(transport);
         if !sent { exit(1); }
         return;

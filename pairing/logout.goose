@@ -5,12 +5,12 @@ fn logout_node(device: DeviceIdentity, id: u8[:],
     if device.jid_user.len == 0 { return false; }
     let root = iq_node(id, "md", "set", tree);
     if root < 0 { return false; }
-    let remove = binary_node_add(tree, root, "remove-companion-device");
+    let remove = signal::binary_node_add(tree, root, "remove-companion-device");
     if remove < 0 { return false; }
-    binary_node_add_jid_attribute_components(
-        tree, remove, "jid", device.jid_user, SERVER_USER, 0,
+    signal::binary_node_add_jid_attribute_components(
+        tree, remove, "jid", device.jid_user, signal::SERVER_USER, 0,
         device.device_id, 0);
-    binary_node_add_attribute(tree, remove, "reason", "user_initiated");
+    signal::binary_node_add_attribute(tree, remove, "reason", "user_initiated");
     return true;
 }
 

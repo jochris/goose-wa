@@ -36,21 +36,21 @@ fn download_sticker_media(connection: MediaConnection,
 
 fn wa_sticker_message_bytes(uploaded: UploadedMedia) -> u8[>..] {
     var sticker: u8[>..] = [];
-    proto_field_bytes(sticker, 1, uploaded.url);
-    proto_field_bytes(sticker, 2, uploaded.file_sha256);
-    proto_field_bytes(sticker, 3, uploaded.file_enc_sha256);
-    proto_field_bytes(sticker, 4, uploaded.media_key);
-    proto_field_bytes(sticker, 5, uploaded.mimetype);
-    proto_field_varint(sticker, 6, uploaded.height as u64);
-    proto_field_varint(sticker, 7, uploaded.width as u64);
-    proto_field_bytes(sticker, 8, uploaded.direct_path);
-    proto_field_varint(sticker, 9, uploaded.file_length as u64);
-    proto_field_varint(sticker, 10, (time_ns() / 1000000000) as u64);
+    signal::proto_field_bytes(sticker, 1, uploaded.url);
+    signal::proto_field_bytes(sticker, 2, uploaded.file_sha256);
+    signal::proto_field_bytes(sticker, 3, uploaded.file_enc_sha256);
+    signal::proto_field_bytes(sticker, 4, uploaded.media_key);
+    signal::proto_field_bytes(sticker, 5, uploaded.mimetype);
+    signal::proto_field_varint(sticker, 6, uploaded.height as u64);
+    signal::proto_field_varint(sticker, 7, uploaded.width as u64);
+    signal::proto_field_bytes(sticker, 8, uploaded.direct_path);
+    signal::proto_field_varint(sticker, 9, uploaded.file_length as u64);
+    signal::proto_field_varint(sticker, 10, (time_ns() / 1000000000) as u64);
     if uploaded.is_animated {
-        proto_field_varint(sticker, 13, 1);
+        signal::proto_field_varint(sticker, 13, 1);
     }
     var out: u8[>..] = [];
-    proto_field_bytes(out, 26, sticker);
+    signal::proto_field_bytes(out, 26, sticker);
     return out;
 }
 
@@ -64,11 +64,11 @@ fn parse_sticker_info(data: u8[:], sticker: StickerInfo&) -> bool {
     let file_enc_sha256, enc_hash_ok = proto_bytes_field(bytes, 3);
     let media_key, media_key_ok = proto_bytes_field(bytes, 4);
     let mimetype, mimetype_ok = proto_bytes_field(bytes, 5);
-    let height, height_ok = proto_find_varint(bytes, 6);
-    let width, width_ok = proto_find_varint(bytes, 7);
+    let height, height_ok = signal::proto_find_varint(bytes, 6);
+    let width, width_ok = signal::proto_find_varint(bytes, 7);
     let direct_path, direct_ok = proto_bytes_field(bytes, 8);
-    let file_length, file_length_ok = proto_find_varint(bytes, 9);
-    let animated, animated_ok = proto_find_varint(bytes, 13);
+    let file_length, file_length_ok = signal::proto_find_varint(bytes, 9);
+    let animated, animated_ok = signal::proto_find_varint(bytes, 13);
     if !file_hash_ok || !enc_hash_ok || !media_key_ok || !direct_ok {
         return false;
     }
@@ -127,23 +127,23 @@ fn download_audio_media(connection: MediaConnection, audio: AudioInfo)
 fn wa_audio_message_bytes(uploaded: UploadedMedia,
                           waveform: u8[:]) -> u8[>..] {
     var audio: u8[>..] = [];
-    proto_field_bytes(audio, 1, uploaded.url);
-    proto_field_bytes(audio, 2, uploaded.mimetype);
-    proto_field_bytes(audio, 3, uploaded.file_sha256);
-    proto_field_varint(audio, 4, uploaded.file_length as u64);
+    signal::proto_field_bytes(audio, 1, uploaded.url);
+    signal::proto_field_bytes(audio, 2, uploaded.mimetype);
+    signal::proto_field_bytes(audio, 3, uploaded.file_sha256);
+    signal::proto_field_varint(audio, 4, uploaded.file_length as u64);
     if uploaded.seconds > 0 {
-        proto_field_varint(audio, 5, uploaded.seconds as u64);
+        signal::proto_field_varint(audio, 5, uploaded.seconds as u64);
     }
-    proto_field_varint(audio, 6, if uploaded.ptt { 1 } else { 0 });
-    proto_field_bytes(audio, 7, uploaded.media_key);
-    proto_field_bytes(audio, 8, uploaded.file_enc_sha256);
-    proto_field_bytes(audio, 9, uploaded.direct_path);
-    proto_field_varint(audio, 10, (time_ns() / 1000000000) as u64);
+    signal::proto_field_varint(audio, 6, if uploaded.ptt { 1 } else { 0 });
+    signal::proto_field_bytes(audio, 7, uploaded.media_key);
+    signal::proto_field_bytes(audio, 8, uploaded.file_enc_sha256);
+    signal::proto_field_bytes(audio, 9, uploaded.direct_path);
+    signal::proto_field_varint(audio, 10, (time_ns() / 1000000000) as u64);
     if waveform.len > 0 {
-        proto_field_bytes(audio, 19, waveform);
+        signal::proto_field_bytes(audio, 19, waveform);
     }
     var out: u8[>..] = [];
-    proto_field_bytes(out, 8, audio);
+    signal::proto_field_bytes(out, 8, audio);
     return out;
 }
 
@@ -155,9 +155,9 @@ fn parse_audio_info(data: u8[:], audio: AudioInfo&) -> bool {
     let url, url_ok = proto_bytes_field(bytes, 1);
     let mimetype, mimetype_ok = proto_bytes_field(bytes, 2);
     let file_sha256, file_hash_ok = proto_bytes_field(bytes, 3);
-    let file_length, file_length_ok = proto_find_varint(bytes, 4);
-    let seconds, seconds_ok = proto_find_varint(bytes, 5);
-    let ptt, ptt_ok = proto_find_varint(bytes, 6);
+    let file_length, file_length_ok = signal::proto_find_varint(bytes, 4);
+    let seconds, seconds_ok = signal::proto_find_varint(bytes, 5);
+    let ptt, ptt_ok = signal::proto_find_varint(bytes, 6);
     let media_key, media_key_ok = proto_bytes_field(bytes, 7);
     let file_enc_sha256, enc_hash_ok = proto_bytes_field(bytes, 8);
     let direct_path, direct_ok = proto_bytes_field(bytes, 9);

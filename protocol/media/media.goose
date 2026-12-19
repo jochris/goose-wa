@@ -39,14 +39,14 @@ fn query_media_connection(transport: Transport&, session: NoiseSession&,
                           connection: MediaConnection&) -> bool {
     let id = next_request_id(ids);
     var request = BinaryNodeTree {};
-    let root = binary_node_add(request, -1, "iq");
+    let root = signal::binary_node_add(request, -1, "iq");
     if root < 0 { return false; }
-    binary_node_add_attribute(request, root, "id", id);
-    binary_node_add_attribute(request, root, "xmlns", "w:m");
-    binary_node_add_attribute(request, root, "type", "set");
+    signal::binary_node_add_attribute(request, root, "id", id);
+    signal::binary_node_add_attribute(request, root, "xmlns", "w:m");
+    signal::binary_node_add_attribute(request, root, "type", "set");
     binary_node_add_jid_attribute(
-        request, root, "to", new_jid("", "s.whatsapp.net"));
-    binary_node_add(request, root, "media_conn");
+        request, root, "to", signal::new_jid("", "s.whatsapp.net"));
+    signal::binary_node_add(request, root, "media_conn");
     var response = BinaryNodeTree {};
     if !send_iq_and_wait(transport, session, pending, request, id,
                          response, 75000) {
@@ -57,12 +57,12 @@ fn query_media_connection(transport: Transport&, session: NoiseSession&,
         noise_set_error(session, "media connection query was refused");
         return false;
     }
-    let media_node = node_child(response, 0, "media_conn");
+    let media_node = signal::node_child(response, 0, "media_conn");
     if media_node < 0 {
         noise_set_error(session, "media connection response is invalid");
         return false;
     }
-    let auth, auth_ok = node_attribute(response, media_node, "auth");
+    let auth, auth_ok = signal::node_attribute(response, media_node, "auth");
     if !auth_ok || auth.len == 0 {
         noise_set_error(session, "media connection auth is missing");
         return false;
@@ -70,10 +70,10 @@ fn query_media_connection(transport: Transport&, session: NoiseSession&,
     if auth.len > 4096 { noise_set_error(session, "media connection auth is too long"); return false; }
     connection.auth = auth;
     connection.hosts = "";
-    for child in node_children(response, media_node) {
-        if node_tag(response, child) != "host" { continue; }
+    for child in signal::node_children(response, media_node) {
+        if signal::node_tag(response, child) != "host" { continue; }
         let hostname, hostname_ok =
-            node_attribute(response, child, "hostname");
+            signal::node_attribute(response, child, "hostname");
         if hostname_ok && hostname.len > 0 {
             if connection.hosts.len > 0 { connection.hosts.push('\n'); }
             connection.hosts.append(hostname);
@@ -187,7 +187,7 @@ fn media_expanded_keys(media_key: const u8[:])
     -> u8[>..], u8[>..], u8[>..], bool {
     if media_key.len != 32 { return [], [], [], false; }
     let expanded, expanded_ok =
-        hkdf_sha256([], media_key, "WhatsApp Image Keys", 112);
+        signal::hkdf_sha256([], media_key, "WhatsApp Image Keys", 112);
     if !expanded_ok || expanded.len != 112 {
         return [], [], [], false;
     }
@@ -204,18 +204,18 @@ fn encrypt_image_media(plaintext: const u8[:], media_key: const u8[:])
     -> u8[>..], u8[>..], u8[>..], bool {
     let iv, cipher_key, mac_key, keys_ok = media_expanded_keys(media_key);
     if !keys_ok { return [], [], [], false; }
-    let ciphertext, cipher_ok = aes_cbc_encrypt(cipher_key, iv, plaintext);
+    let ciphertext, cipher_ok = signal::aes_cbc_encrypt(cipher_key, iv, plaintext);
     if !cipher_ok { return [], [], [], false; }
     var mac_input: u8[>..] = [];
     mac_input.append(iv);
     mac_input.append(ciphertext);
-    let mac, mac_ok = hmac_sha256(mac_key, mac_input);
+    let mac, mac_ok = signal::hmac_sha256(mac_key, mac_input);
     if !mac_ok { return [], [], [], false; }
     var encrypted: u8[>..] = [];
     encrypted.append(ciphertext);
     encrypted.append(mac[..10]);
-    let file_sha256, file_hash_ok = sha256(plaintext);
-    let file_enc_sha256, enc_hash_ok = sha256(encrypted);
+    let file_sha256, file_hash_ok = signal::sha256(plaintext);
+    let file_enc_sha256, enc_hash_ok = signal::sha256(encrypted);
     if !file_hash_ok || !enc_hash_ok { return [], [], [], false; }
     var plain_hash: u8[>..] = [];
     var enc_hash:   u8[>..] = [];
@@ -232,7 +232,7 @@ fn decrypt_image_media(encrypted: const u8[:], media_key: const u8[:],
        file_enc_sha256.len != 32 {
         return [], false;
     }
-    let enc_hash, enc_hash_ok = sha256(encrypted);
+    let enc_hash, enc_hash_ok = signal::sha256(encrypted);
     if !enc_hash_ok || enc_hash != file_enc_sha256 { return [], false; }
     let iv, cipher_key, mac_key, keys_ok = media_expanded_keys(media_key);
     if !keys_ok { return [], false; }
@@ -240,13 +240,13 @@ fn decrypt_image_media(encrypted: const u8[:], media_key: const u8[:],
     var mac_input: u8[>..] = [];
     mac_input.append(iv);
     mac_input.append(ciphertext);
-    let mac, mac_ok = hmac_sha256(mac_key, mac_input);
+    let mac, mac_ok = signal::hmac_sha256(mac_key, mac_input);
     if !mac_ok || mac[..10] != encrypted[encrypted.len - 10..] {
         return [], false;
     }
-    let plaintext, plain_ok = aes_cbc_decrypt(cipher_key, iv, ciphertext);
+    let plaintext, plain_ok = signal::aes_cbc_decrypt(cipher_key, iv, ciphertext);
     if !plain_ok { return [], false; }
-    let plain_hash, plain_hash_ok = sha256(plaintext);
+    let plain_hash, plain_hash_ok = signal::sha256(plaintext);
     if !plain_hash_ok || plain_hash != file_sha256 { return [], false; }
     return plaintext, true;
 }
@@ -428,24 +428,24 @@ fn download_image_media(connection: MediaConnection, image: ImageInfo)
 fn wa_image_message_bytes(uploaded: UploadedImage, caption: u8[:])
     -> u8[>..] {
     var image: u8[>..] = [];
-    proto_field_bytes(image, 1, uploaded.url);
-    proto_field_bytes(image, 2, uploaded.mimetype);
-    if caption.len > 0 { proto_field_bytes(image, 3, caption); }
-    proto_field_bytes(image, 4, uploaded.file_sha256);
-    proto_field_varint(image, 5, uploaded.file_length as u64);
-    proto_field_varint(image, 6, uploaded.height as u64);
-    proto_field_varint(image, 7, uploaded.width as u64);
-    proto_field_bytes(image, 8, uploaded.media_key);
-    proto_field_bytes(image, 9, uploaded.file_enc_sha256);
-    proto_field_bytes(image, 11, uploaded.direct_path);
-    proto_field_varint(image, 12, (time_ns() / 1000000000) as u64);
+    signal::proto_field_bytes(image, 1, uploaded.url);
+    signal::proto_field_bytes(image, 2, uploaded.mimetype);
+    if caption.len > 0 { signal::proto_field_bytes(image, 3, caption); }
+    signal::proto_field_bytes(image, 4, uploaded.file_sha256);
+    signal::proto_field_varint(image, 5, uploaded.file_length as u64);
+    signal::proto_field_varint(image, 6, uploaded.height as u64);
+    signal::proto_field_varint(image, 7, uploaded.width as u64);
+    signal::proto_field_bytes(image, 8, uploaded.media_key);
+    signal::proto_field_bytes(image, 9, uploaded.file_enc_sha256);
+    signal::proto_field_bytes(image, 11, uploaded.direct_path);
+    signal::proto_field_varint(image, 12, (time_ns() / 1000000000) as u64);
     var out: u8[>..] = [];
-    proto_field_bytes(out, 3, image);
+    signal::proto_field_bytes(out, 3, image);
     return out;
 }
 
 fn proto_bytes_field(data: u8[:], wanted: i64) -> u8[>..], bool {
-    let start, length, ok = proto_find_bytes(data, wanted);
+    let start, length, ok = signal::proto_find_bytes(data, wanted);
     if !ok { return [], false; }
     var out: u8[>..] = [];
     out.append(data[start..start + length]);
@@ -464,9 +464,9 @@ fn parse_image_info(data: u8[:], image: ImageInfo&) -> bool {
             let file_sha256, file_hash_ok =
                 proto_bytes_field(image_bytes, 4);
             let file_length, file_length_ok =
-                proto_find_varint(image_bytes, 5);
-            let height, height_ok = proto_find_varint(image_bytes, 6);
-            let width, width_ok = proto_find_varint(image_bytes, 7);
+                signal::proto_find_varint(image_bytes, 5);
+            let height, height_ok = signal::proto_find_varint(image_bytes, 6);
+            let width, width_ok = signal::proto_find_varint(image_bytes, 7);
             let media_key, media_key_ok = proto_bytes_field(image_bytes, 8);
             let file_enc_sha256, enc_hash_ok =
                 proto_bytes_field(image_bytes, 9);

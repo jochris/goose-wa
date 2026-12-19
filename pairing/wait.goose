@@ -13,9 +13,9 @@ fn pairing_handle_node(transport: Transport&, session: NoiseSession&,
                        device: DeviceIdentity&, pairing: PairingState&,
                        qr: PairQrState&, tree: BinaryNodeTree&)
     -> PairWaitStatus {
-    let tag = node_tag(tree, 0);
+    let tag = signal::node_tag(tree, 0);
     if tag == "notification" && pairing.active &&
-       node_child(tree, 0, "link_code_companion_reg") >= 0 {
+       signal::node_child(tree, 0, "link_code_companion_reg") >= 0 {
         if handle_code_pair_notification(
             transport, session, device, pairing, tree) {
             return PairWaitStatus.Waiting;
@@ -23,7 +23,7 @@ fn pairing_handle_node(transport: Transport&, session: NoiseSession&,
         return PairWaitStatus.Failed;
     }
     if tag == "iq" {
-        if node_child(tree, 0, "pair-success") >= 0 {
+        if signal::node_child(tree, 0, "pair-success") >= 0 {
             if handle_pair_success(transport, session, device, tree) {
                 pairing.active = false;
                 pair_qr_reset(qr);
@@ -31,7 +31,7 @@ fn pairing_handle_node(transport: Transport&, session: NoiseSession&,
             }
             return PairWaitStatus.Failed;
         }
-        if node_child(tree, 0, "pair-device") >= 0 {
+        if signal::node_child(tree, 0, "pair-device") >= 0 {
             let captured = pair_qr_capture(qr, tree);
             ack_pair_device(transport, session, tree);
             if captured { return PairWaitStatus.QrRefreshed; }

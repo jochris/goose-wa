@@ -1,14 +1,15 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import os;
 import std;
 
 
 fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
     var out: u8[>..] = [];
-    out.append(goose_wa::node_tag(tree, 0));
+    out.append(signal::node_tag(tree, 0));
     let keys: const u8[:][4] = ["id", "type", "t", "error"];
     for key in keys {
-        let value, value_ok = goose_wa::node_attribute(tree, 0, key);
+        let value, value_ok = signal::node_attribute(tree, 0, key);
         if value_ok {
             out.append(" ");
             out.append(key);
@@ -16,12 +17,12 @@ fn describe_safe(tree: goose_wa::BinaryNodeTree&) -> u8[>..] {
             out.append(value);
         }
     }
-    let children = goose_wa::node_children(tree, 0);
+    let children = signal::node_children(tree, 0);
     if children.len > 0 {
         out.append(" {");
         for child in children {
             out.append(" ");
-            out.append(goose_wa::node_tag(tree, child));
+            out.append(signal::node_tag(tree, child));
         }
         out.append(" }");
     }
@@ -79,14 +80,14 @@ fn handle_node(transport: goose_wa::Transport&,
                device:  goose_wa::DeviceIdentity,
                store:   goose_wa::SignalStore&, store_path: u8[:],
                tree: goose_wa::BinaryNodeTree&) {
-    let tag = goose_wa::node_tag(tree, 0);
+    let tag = signal::node_tag(tree, 0);
     if tag == "message" {
         let incoming, _ = goose_wa::handle_incoming_message(
             transport, session, device, store, store_path, tree);
         print("message id=", incoming.id,
-              " chat=", goose_wa::jid_string(incoming.chat),
-              " sender=", goose_wa::jid_string(incoming.sender),
-              " sender_pn=", goose_wa::jid_string(incoming.sender_pn),
+              " chat=", signal::jid_string(incoming.chat),
+              " sender=", signal::jid_string(incoming.sender),
+              " sender_pn=", signal::jid_string(incoming.sender_pn),
               " sender_server=", incoming.sender.server,
               " sender_device=", incoming.sender.device,
               " from_me=", incoming.is_from_me,
@@ -99,11 +100,11 @@ fn handle_node(transport: goose_wa::Transport&,
         }
         if !incoming.decrypted {
             var children: u8[>..] = [];
-            for child in goose_wa::node_children(tree, 0) {
+            for child in signal::node_children(tree, 0) {
                 children.append(" ");
-                children.append(goose_wa::node_tag(tree, child));
+                children.append(signal::node_tag(tree, child));
                 let enc_type, type_ok =
-                    goose_wa::node_attribute(tree, child, "type");
+                    signal::node_attribute(tree, child, "type");
                 if type_ok {
                     children.append(":");
                     children.append(enc_type);
@@ -114,13 +115,13 @@ fn handle_node(transport: goose_wa::Transport&,
         return;
     }
     if tag == "receipt" {
-        let id, _ = goose_wa::node_attribute(tree, 0, "id");
-        let type_value, type_ok = goose_wa::node_attribute(tree, 0, "type");
-        let time_value, _ = goose_wa::node_attribute(tree, 0, "t");
+        let id, _ = signal::node_attribute(tree, 0, "id");
+        let type_value, type_ok = signal::node_attribute(tree, 0, "type");
+        let time_value, _ = signal::node_attribute(tree, 0, "t");
         let from_user, from_server, from_device, from_ok =
-            goose_wa::node_jid_attribute(tree, 0, "from");
+            signal::node_jid_attribute(tree, 0, "from");
         let part_user, part_server, part_device, part_ok =
-            goose_wa::node_jid_attribute(tree, 0, "participant");
+            signal::node_jid_attribute(tree, 0, "participant");
         print("receipt id=", id, " type=",
               if type_ok { type_value } else { "delivery" },
               " t=", time_value,
@@ -132,13 +133,13 @@ fn handle_node(transport: goose_wa::Transport&,
               ":", part_device);
         if type_ok && type_value == "retry" &&
            last_group_msg_id.len > 0 && id == last_group_msg_id {
-            let group, group_ok = goose_wa::parse_jid(last_group_jid);
+            let group, group_ok = signal::parse_jid(last_group_jid);
             if group_ok && goose_wa::handle_group_retry_receipt(
                 transport, session, pending, ids, device, store,
                 store_path, tree, group, last_group_msg_id,
                 last_group_text) {
                 print("retry resend sent for id=", id);
-                goose_wa::save_signal_store(store_path, store);
+                signal::save_signal_store(store_path, store);
             } else {
                 print("retry resend failed: ", session.error);
             }
@@ -150,7 +151,7 @@ fn handle_node(transport: goose_wa::Transport&,
         let stored = goose_wa::handle_privacy_token_notification(store, tree);
         if stored > 0 {
             print("privacy tokens stored: ", stored);
-            goose_wa::save_signal_store(store_path, store);
+            signal::save_signal_store(store_path, store);
         } else {
             print("recv: ", describe_safe(tree));
         }
@@ -163,7 +164,7 @@ fn handle_node(transport: goose_wa::Transport&,
         return;
     }
     if tag == "iq" &&
-       goose_wa::node_child(tree, 0, "pair-device") >= 0 {
+       signal::node_child(tree, 0, "pair-device") >= 0 {
         goose_wa::ack_pair_device(transport, session, tree);
         print("pair-device acked");
         return;
@@ -236,8 +237,8 @@ fn drain_offline(transport: goose_wa::Transport&,
         let status = goose_wa::next_node(
             transport, session, pending, tree, remaining);
         if status != 1 { return; }
-        let is_offline_done = goose_wa::node_tag(tree, 0) == "ib" &&
-            goose_wa::node_child(tree, 0, "offline") >= 0;
+        let is_offline_done = signal::node_tag(tree, 0) == "ib" &&
+            signal::node_child(tree, 0, "offline") >= 0;
         handle_node(transport, session, pending, ids, device, store,
                     store_path, tree);
         if is_offline_done {
@@ -259,7 +260,7 @@ fn list_groups(transport: goose_wa::Transport&,
     }
     print("joined groups: ", groups.len);
     for group in groups {
-        print("group ", goose_wa::jid_string(group.jid),
+        print("group ", signal::jid_string(group.jid),
               " participants=", group.participant_count,
               " addressing=", group.addressing_mode,
               " subject=", group.subject);
@@ -273,7 +274,7 @@ fn send_group(transport: goose_wa::Transport&,
               device:  goose_wa::DeviceIdentity,
               store:   goose_wa::SignalStore&, store_path: u8[:],
               group_jid_text: u8[:], fresh: bool) -> bool {
-    let group, group_ok = goose_wa::parse_jid(group_jid_text);
+    let group, group_ok = signal::parse_jid(group_jid_text);
     if !group_ok || group.server != "g.us" {
         print("not a group jid: ", group_jid_text);
         return false;
@@ -296,10 +297,10 @@ fn send_group(transport: goose_wa::Transport&,
     }
     if !send_ok {
         print("group send failed: ", session.error);
-        goose_wa::save_signal_store(store_path, store);
+        signal::save_signal_store(store_path, store);
         return false;
     }
-    goose_wa::save_signal_store(store_path, store);
+    signal::save_signal_store(store_path, store);
     last_group_jid = group_jid_text;
     last_group_msg_id = result.id;
     last_group_text = text;
@@ -323,7 +324,7 @@ fn print_group_info(transport: goose_wa::Transport&,
                     ids: goose_wa::RequestIds&,
                     store: goose_wa::SignalStore&, store_path: u8[:],
                     group_jid_text: u8[:]) {
-    let group, group_ok = goose_wa::parse_jid(group_jid_text);
+    let group, group_ok = signal::parse_jid(group_jid_text);
     if !group_ok || group.server != "g.us" {
         print("not a group jid: ", group_jid_text);
         return;
@@ -338,14 +339,14 @@ fn print_group_info(transport: goose_wa::Transport&,
           " addressing=", info.addressing_mode,
           " participants=", info.participants.len);
     goose_wa::lid_pn_remember_group(store, info);
-    goose_wa::save_signal_store(store_path, store);
+    signal::save_signal_store(store_path, store);
     for p in info.participants.len {
         let resolved, resolved_ok = goose_wa::resolve_lid_to_pn(
             store, info.participants[p]);
         let resolved_text: u8[>..] =
-            if resolved_ok { goose_wa::jid_string(resolved) } else { "" };
-        print("participant ", goose_wa::jid_string(info.participants[p]),
-              " alternate=", goose_wa::jid_string(info.alternates[p]),
+            if resolved_ok { signal::jid_string(resolved) } else { "" };
+        print("participant ", signal::jid_string(info.participants[p]),
+              " alternate=", signal::jid_string(info.alternates[p]),
               " resolved_pn=", resolved_text);
     }
     print("lid_mappings=", store.lid_mappings.len);
@@ -392,7 +393,7 @@ fn main() {
         }
     }
     var device, device_ok =
-        goose_wa::load_device_identity(identity_path);
+        signal::load_device_identity(identity_path);
     if !device_ok || device.jid_user.len == 0 {
         print("no paired identity in ", identity_path);
         exit(1);
@@ -401,7 +402,7 @@ fn main() {
     store_path.append(identity_path);
     store_path.append(".signal.bin");
     var store = goose_wa::SignalStore {};
-    if !goose_wa::load_or_create_signal_store(store_path, store) {
+    if !signal::load_or_create_signal_store(store_path, store) {
         print("signal store is corrupt: ", store_path);
         exit(1);
     }
@@ -430,14 +431,14 @@ fn main() {
                 print("receive failed before login: ", session.error);
                 break;
             }
-            let tag = goose_wa::node_tag(tree, 0);
+            let tag = signal::node_tag(tree, 0);
             if tag == "success" {
                 logged_in = true;
                 let lid_user, lid_server, lid_device, lid_ok =
-                    goose_wa::node_jid_attribute(tree, 0, "lid");
+                    signal::node_jid_attribute(tree, 0, "lid");
                 if lid_ok && lid_user.len > 0 && lid_user.len <= 32 {
                     device.lid_user = lid_user;
-                    goose_wa::save_device_identity(identity_path, device);
+                    signal::save_device_identity(identity_path, device);
                 }
                 print("login success, lid ",
                       if device.lid_user.len > 0 { "known" }
@@ -469,11 +470,11 @@ fn main() {
             transport, session, pending, ids);
         if count_ok {
             print("server prekey count: ", server_count);
-            if server_count < goose_wa::MIN_PREKEY_COUNT {
+            if server_count < signal::MIN_PREKEY_COUNT {
                 if goose_wa::upload_prekeys(
                     transport, session, pending, ids, device, store,
-                    store_path, goose_wa::WANTED_PREKEY_COUNT) {
-                    goose_wa::save_signal_store(store_path, store);
+                    store_path, signal::WANTED_PREKEY_COUNT) {
+                    signal::save_signal_store(store_path, store);
                     print("prekeys uploaded");
                 } else {
                     print("prekey upload failed: ", session.error);
@@ -521,7 +522,7 @@ fn main() {
         }
         listen(transport, session, pending, ids, device, store, store_path,
                wait_seconds);
-        goose_wa::save_signal_store(store_path, store);
+        signal::save_signal_store(store_path, store);
         goose_wa::noise_close(transport);
         return;
     }

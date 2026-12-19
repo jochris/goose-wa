@@ -59,7 +59,7 @@ fn wa_client_empty_event() -> ClientEvent {
 fn wa_client_handle_node(client: WaClient&,
                          tree: BinaryNodeTree&) -> ClientEvent {
     var event = wa_client_empty_event();
-    let tag = node_tag(tree, 0);
+    let tag = signal::node_tag(tree, 0);
     event.tag = tag;
     let from, from_ok = jid_from_node(tree, 0, "from");
     if from_ok { event.from = from; }
@@ -73,26 +73,26 @@ fn wa_client_handle_node(client: WaClient&,
     }
     if tag == "receipt" {
         event.kind = EventKind.Receipt;
-        let id, _ = node_attribute(tree, 0, "id");
-        let type_value, type_ok = node_attribute(tree, 0, "type");
+        let id, _ = signal::node_attribute(tree, 0, "id");
+        let type_value, type_ok = signal::node_attribute(tree, 0, "type");
         event.receipt_id = id;
         event.receipt_type = if type_ok { type_value } else { "delivery" };
         event.receipt.id = id;
         event.receipt.kind = receipt_kind_from_name(event.receipt_type);
         event.receipt.from = event.from;
-        event.receipt.chat = to_non_ad(event.from);
+        event.receipt.chat = signal::to_non_ad(event.from);
         let participant, participant_ok =
             jid_from_node(tree, 0, "participant");
         if participant_ok { event.receipt.participant = participant; }
-        let receipt_time, receipt_time_ok = node_attribute(tree, 0, "t");
+        let receipt_time, receipt_time_ok = signal::node_attribute(tree, 0, "t");
         if receipt_time_ok {
             let parsed, parsed_ok = parse_int(receipt_time);
             if parsed_ok { event.receipt.timestamp = parsed; }
         }
-        let retry_node = node_child(tree, 0, "retry");
+        let retry_node = signal::node_child(tree, 0, "retry");
         if retry_node >= 0 {
             let count, count_ok =
-                node_attribute(tree, retry_node, "count");
+                signal::node_attribute(tree, retry_node, "count");
             if count_ok {
                 let parsed, parsed_ok = parse_int(count);
                 if parsed_ok { event.receipt.retry_count = parsed; }
@@ -112,34 +112,34 @@ fn wa_client_handle_node(client: WaClient&,
     if tag == "presence" || tag == "chatstate" {
         event.kind = EventKind.Presence;
         event.presence.from = event.from;
-        event.presence.chat = to_non_ad(event.from);
+        event.presence.chat = signal::to_non_ad(event.from);
         let presence_type, presence_type_ok =
-            node_attribute(tree, 0, "type");
+            signal::node_attribute(tree, 0, "type");
         if presence_type_ok {
             event.presence.kind =
                 presence_kind_from_name(presence_type);
         } else {
             event.presence.kind = PresenceKind.Available;
         }
-        if node_child(tree, 0, "composing") >= 0 {
-            let composing = node_child(tree, 0, "composing");
+        if signal::node_child(tree, 0, "composing") >= 0 {
+            let composing = signal::node_child(tree, 0, "composing");
             let media, media_ok =
-                node_attribute(tree, composing, "media");
+                signal::node_attribute(tree, composing, "media");
             event.presence.kind = if media_ok && media == "audio" {
                 PresenceKind.Recording
             } else {
                 PresenceKind.Composing
             };
-        } else if node_child(tree, 0, "paused") >= 0 {
+        } else if signal::node_child(tree, 0, "paused") >= 0 {
             event.presence.kind = PresenceKind.Paused;
         }
-        let last, last_ok = node_attribute(tree, 0, "last");
+        let last, last_ok = signal::node_attribute(tree, 0, "last");
         if last_ok {
             let parsed, parsed_ok = parse_int(last);
             if parsed_ok { event.presence.last_seen = parsed; }
         }
         let presence_time, presence_time_ok =
-            node_attribute(tree, 0, "t");
+            signal::node_attribute(tree, 0, "t");
         if presence_time_ok {
             let parsed, parsed_ok = parse_int(presence_time);
             if parsed_ok { event.presence.timestamp = parsed; }
@@ -150,7 +150,7 @@ fn wa_client_handle_node(client: WaClient&,
         answer_ping(wa_client_transport, wa_client_session, tree);
         return event;
     }
-    if tag == "iq" && node_child(tree, 0, "pair-device") >= 0 {
+    if tag == "iq" && signal::node_child(tree, 0, "pair-device") >= 0 {
         ack_pair_device(wa_client_transport, wa_client_session, tree);
         return event;
     }

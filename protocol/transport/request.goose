@@ -101,7 +101,7 @@ fn remaining_timeout(deadline_ms: i64) -> i64 {
 
 fn ack_queued_stanza(transport: Transport&, session: NoiseSession&,
                      tree: BinaryNodeTree&) {
-    let tag = node_tag(tree, 0);
+    let tag = signal::node_tag(tree, 0);
     if tag == "message" || tag == "receipt" || tag == "notification" ||
        tag == "call" || tag == "status" {
         send_stanza_ack(transport, session, tree, 0);
@@ -122,8 +122,8 @@ fn wait_for_iq(transport: Transport&, session: NoiseSession&,
         var frame: u8[>..] = [];
         if !pending_pop_frame(pending, frame) { break; }
         if decode_node_frame(frame, tree) &&
-           node_tag(tree, 0) == "iq" {
-            let response_id, id_ok = node_attribute(tree, 0, "id");
+           signal::node_tag(tree, 0) == "iq" {
+            let response_id, id_ok = signal::node_attribute(tree, 0, "id");
             if id_ok && response_id == id {
                 found = true;
                 break;
@@ -144,8 +144,8 @@ fn wait_for_iq(transport: Transport&, session: NoiseSession&,
             transport, session, tree, frame,
             remaining_timeout(deadline_ms));
         if status != 1 { return false; }
-        if node_tag(tree, 0) == "iq" {
-            let response_id, id_ok = node_attribute(tree, 0, "id");
+        if signal::node_tag(tree, 0) == "iq" {
+            let response_id, id_ok = signal::node_attribute(tree, 0, "id");
             if id_ok && response_id == id {
                 return true;
             }
@@ -168,7 +168,7 @@ fn send_iq_and_wait(transport: Transport&, session: NoiseSession&,
 }
 
 fn iq_is_error(tree: BinaryNodeTree&) -> bool {
-    let type_value, type_ok = node_attribute(tree, 0, "type");
+    let type_value, type_ok = signal::node_attribute(tree, 0, "type");
     return type_ok && type_value == "error";
 }
 
@@ -219,7 +219,7 @@ fn generate_message_id(own_user: u8[:]) -> u8[>..], bool {
     input.append(own_user);
     input.append("@c.us");
     input.append(random);
-    let hash, hash_ok = sha256(input);
+    let hash, hash_ok = signal::sha256(input);
     if !hash_ok { return out, false; }
     out.append("3EB0");
     out.append(hex_encode_upper(hash[..9]));
@@ -229,7 +229,7 @@ fn generate_message_id(own_user: u8[:]) -> u8[>..], bool {
 recursive fn node_describe_tree(tree: BinaryNodeTree&, index: i64, depth: i64,
                       out: u8[>..]&) {
     for i in depth { out.append("  "); }
-    out.append(node_describe(tree, index));
+    out.append(signal::node_describe(tree, index));
     out.push('\n');
     for child in tree.nodes.len {
         if tree.nodes[child].parent == index {

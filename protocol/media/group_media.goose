@@ -31,7 +31,7 @@ fn send_group_image_message(transport: Transport&, session: NoiseSession&,
         direct_path: "", file_length: plaintext.len, width: 0, height: 0,
         mimetype:    "", image: ImageInfo {},
     };
-    if device.jid_user.len == 0 || group.server != SERVER_GROUP ||
+    if device.jid_user.len == 0 || group.server != signal::SERVER_GROUP ||
        group.user.len == 0 || plaintext.len == 0 {
         noise_set_error(session, "not logged in, not a group, or empty image");
         return result, false;
@@ -85,21 +85,21 @@ fn send_group_image_message(transport: Transport&, session: NoiseSession&,
     result.image.file_length = uploaded.file_length;
     result.image.width = uploaded.width;
     result.image.height = uploaded.height;
-    let group_id = jid_string(group);
+    let group_id = signal::jid_string(group);
     let own = own_group_sender(device);
-    let record_index = sender_key_ensure_own(store, group_id, own);
+    let record_index = signal::sender_key_ensure_own(store, group_id, own);
     if record_index < 0 {
         noise_set_error(session, "sender key creation failed");
         return result, false;
     }
-    let distribution = wa_sender_key_distribution_bytes(
+    let distribution = signal::wa_sender_key_distribution_bytes(
         group_id,
-        sender_key_distribution_bytes(
+        signal::sender_key_distribution_bytes(
             store.sender_keys[record_index].states[0]));
     let padded, pad_ok =
-        wa_pad_message(wa_image_message_bytes(uploaded, caption));
+        signal::wa_pad_message(wa_image_message_bytes(uploaded, caption));
     if !pad_ok { return result, false; }
-    let skmsg, skmsg_ok = sender_key_encrypt(store, group_id, own, padded);
+    let skmsg, skmsg_ok = signal::sender_key_encrypt(store, group_id, own, padded);
     if !skmsg_ok {
         noise_set_error(session, "sender key encrypt failed");
         return result, false;
@@ -108,16 +108,16 @@ fn send_group_image_message(transport: Transport&, session: NoiseSession&,
     if !id_ok { return result, false; }
     result.id = message_id;
     var tree = BinaryNodeTree {};
-    let root = binary_node_add(tree, -1, "message");
-    binary_node_add_attribute(tree, root, "id", message_id);
-    binary_node_add_attribute(tree, root, "type", "media");
+    let root = signal::binary_node_add(tree, -1, "message");
+    signal::binary_node_add_attribute(tree, root, "id", message_id);
+    signal::binary_node_add_attribute(tree, root, "type", "media");
     binary_node_add_jid_attribute(tree, root, "to", group);
     if info.addressing_mode == "lid" {
-        binary_node_add_attribute(tree, root, "addressing_mode", "lid");
+        signal::binary_node_add_attribute(tree, root, "addressing_mode", "lid");
     }
-    binary_node_add_attribute(
+    signal::binary_node_add_attribute(
         tree, root, "phash", participant_list_hash(wire));
-    let participants_node = binary_node_add(tree, root, "participants");
+    let participants_node = signal::binary_node_add(tree, root, "participants");
     let added, pkmsg_count = group_encrypt_distribution(
         tree, participants_node, device, store, wire, encryption,
         distribution, "media");
@@ -133,16 +133,16 @@ fn send_group_image_message(transport: Transport&, session: NoiseSession&,
         return result, false;
     }
     if pkmsg_count > 0 {
-        let identity_node = binary_node_add(tree, root, "device-identity");
-        binary_node_set_content(
+        let identity_node = signal::binary_node_add(tree, root, "device-identity");
+        signal::binary_node_set_content(
             tree, identity_node, device.account_identity);
     }
-    let enc_node = binary_node_add(tree, root, "enc");
-    binary_node_add_attribute(tree, enc_node, "v", "2");
-    binary_node_add_attribute(tree, enc_node, "type", "skmsg");
-    binary_node_add_attribute(tree, enc_node, "mediatype", "image");
-    binary_node_set_content(tree, enc_node, skmsg);
-    if store_path.len > 0 && !save_signal_store(store_path, store) {
+    let enc_node = signal::binary_node_add(tree, root, "enc");
+    signal::binary_node_add_attribute(tree, enc_node, "v", "2");
+    signal::binary_node_add_attribute(tree, enc_node, "type", "skmsg");
+    signal::binary_node_add_attribute(tree, enc_node, "mediatype", "image");
+    signal::binary_node_set_content(tree, enc_node, skmsg);
+    if store_path.len > 0 && !signal::save_signal_store(store_path, store) {
         noise_set_error(session, "failed to save signal store");
         return result, false;
     }

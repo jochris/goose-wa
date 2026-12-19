@@ -1,7 +1,7 @@
 namespace goose_wa;
 
 fn wa_client_store_stats(client: WaClient&) -> StoreStats {
-    return store_stats(wa_client_store);
+    return signal::store_stats(wa_client_store);
 }
 
 fn wa_client_backup(client: WaClient&, backup_path: u8[:]) -> bool {
@@ -27,7 +27,7 @@ fn wa_client_restore_backup(client: WaClient&, backup_path: u8[:])
         wa_client_set_error(client, "failed to load store backup");
         return false;
     }
-    if !save_device_identity(client.identity_path, client.device) {
+    if !signal::save_device_identity(client.identity_path, client.device) {
         wa_client_set_error(client, "failed to save restored identity");
         return false;
     }
@@ -43,8 +43,8 @@ fn wa_client_clear_store(client: WaClient&) -> StoreStats, bool {
     if client.state == ConnectionState.Connected ||
        client.state == ConnectionState.Pairing {
         wa_client_set_error(client, "disconnect before clearing store");
-        return store_stats(wa_client_store), false;
+        return signal::store_stats(wa_client_store), false;
     }
-    let stats = store_clear_all(wa_client_store);
+    let stats = signal::store_clear_all(wa_client_store);
     return stats, wa_client_save_store(client);
 }

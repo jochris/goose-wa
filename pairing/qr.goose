@@ -31,24 +31,24 @@ fn pair_qr_payload(device: DeviceIdentity, ref: u8[:]) -> u8[>..] {
 }
 
 fn pair_qr_ref_count(tree: BinaryNodeTree&) -> i64 {
-    let pair_device = node_child(tree, 0, "pair-device");
+    let pair_device = signal::node_child(tree, 0, "pair-device");
     if pair_device < 0 { return 0; }
     var count: i64 = 0;
-    for child in node_children(tree, pair_device) {
-        if node_tag(tree, child) == "ref" { count += 1; }
+    for child in signal::node_children(tree, pair_device) {
+        if signal::node_tag(tree, child) == "ref" { count += 1; }
     }
     return count;
 }
 
 fn pair_qr_ref_at(tree: BinaryNodeTree&, wanted: i64) -> u8[>..], bool {
     if wanted < 0 { return [], false; }
-    let pair_device = node_child(tree, 0, "pair-device");
+    let pair_device = signal::node_child(tree, 0, "pair-device");
     if pair_device < 0 { return [], false; }
     var index: i64 = 0;
-    for child in node_children(tree, pair_device) {
-        if node_tag(tree, child) != "ref" { continue; }
+    for child in signal::node_children(tree, pair_device) {
+        if signal::node_tag(tree, child) != "ref" { continue; }
         if index == wanted {
-            let ref, ref_ok = node_content(tree, child);
+            let ref, ref_ok = signal::node_content(tree, child);
             if !ref_ok || ref.len == 0 || ref.len > 256 {
                 return [], false;
             }

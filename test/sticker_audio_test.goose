@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn main() {
     var webp: u8[>..] = [];
@@ -110,10 +111,10 @@ fn main() {
     assert(audio.waveform == waveform);
 
     var dsm_inner: u8[>..] = [];
-    goose_wa::proto_field_bytes(dsm_inner, 1, "628123456789@s.whatsapp.net");
-    goose_wa::proto_field_bytes(dsm_inner, 2, sticker_message);
+    signal::proto_field_bytes(dsm_inner, 1, "628123456789@s.whatsapp.net");
+    signal::proto_field_bytes(dsm_inner, 2, sticker_message);
     var wrapped: u8[>..] = [];
-    goose_wa::proto_field_bytes(wrapped, 31, dsm_inner);
+    signal::proto_field_bytes(wrapped, 31, dsm_inner);
     var wrapped_sticker = goose_wa::StickerInfo {};
     assert(goose_wa::parse_sticker_info(wrapped, wrapped_sticker));
     assert(wrapped_sticker.direct_path == uploaded.direct_path);

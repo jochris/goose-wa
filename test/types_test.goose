@@ -1,14 +1,15 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn main() {
-    let direct = goose_wa::new_user_jid("628123456789");
+    let direct = signal::new_user_jid("628123456789");
     assert(goose_wa::chat_kind(direct) == goose_wa::ChatKind.Direct);
     assert(goose_wa::is_direct_chat(direct));
-    let group = goose_wa::new_group_jid("120207000000000000");
+    let group = signal::new_group_jid("120207000000000000");
     assert(goose_wa::chat_kind(group) == goose_wa::ChatKind.Group);
     assert(goose_wa::chat_kind_name(goose_wa::chat_kind(group)) ==
            "group");
-    let status = goose_wa::new_jid("status", goose_wa::SERVER_BROADCAST);
+    let status = signal::new_jid("status", signal::SERVER_BROADCAST);
     assert(goose_wa::chat_kind(status) == goose_wa::ChatKind.Status);
     let chat = goose_wa::chat_info(group, "Only Me");
     assert(chat.kind == goose_wa::ChatKind.Group);
@@ -37,7 +38,7 @@ fn main() {
     info.subject = "Only Me";
     info.participants.push(direct);
     info.alternates.push(
-        goose_wa::new_jid("123456789", goose_wa::SERVER_HIDDEN));
+        signal::new_jid("123456789", signal::SERVER_HIDDEN));
     info.participant_roles.push(2);
     let summary = goose_wa::group_info_summary(info);
     assert(summary.participant_count == 1);
@@ -57,7 +58,7 @@ fn main() {
     assert(!goose_wa::presence_is_typing(goose_wa::PresenceKind.Paused));
     let presence = goose_wa::presence_info(
         direct, group, goose_wa::PresenceKind.Composing);
-    assert(presence.chat.server == goose_wa::SERVER_GROUP);
+    assert(presence.chat.server == signal::SERVER_GROUP);
 
     assert(goose_wa::receipt_kind_from_name("") ==
            goose_wa::ReceiptKind.Delivery);

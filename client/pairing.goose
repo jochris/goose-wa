@@ -53,7 +53,7 @@ fn wa_client_wait_pairing_timeout(client: WaClient&, timeout_ms: i64)
         wa_client_transport, wa_client_session, client.device,
         wa_client_pairing, wa_client_qr, timeout_ms);
     if status == PairWaitStatus.Paired {
-        save_device_identity(client.identity_path, client.device);
+        signal::save_device_identity(client.identity_path, client.device);
         noise_close(wa_client_transport);
         client.state = ConnectionState.Disconnected;
         if wa_client_connect(client) {
@@ -87,8 +87,8 @@ fn wa_client_logout(client: WaClient&) -> bool {
         client.state = ConnectionState.Disconnected;
         return false;
     }
-    save_device_identity(client.identity_path, client.device);
-    store_clear_all(wa_client_store);
+    signal::save_device_identity(client.identity_path, client.device);
+    signal::store_clear_all(wa_client_store);
     wa_client_save_store(client);
     client.pairing_code = "";
     client.state = ConnectionState.Disconnected;

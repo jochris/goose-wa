@@ -51,7 +51,7 @@ fn codec_encode_jid_components(user: u8[:], server: u8[:],
     if server.len == 0 { return out, false; }
     out.push(CODEC_JID_PAIR);
     if user.len == 0 {
-        out.push(CODEC_LIST_EMPTY);
+        out.push(signal::CODEC_LIST_EMPTY);
     } else {
         let user_bytes, user_ok =
             codec_encode_string_options(user, dictionary, use_dictionary);
@@ -84,7 +84,7 @@ fn codec_decode_jid_components(data: const u8[:], at: i64,
         var cursor = at + 1;
         var user: u8[>..] = [];
         if cursor >= data.len { return [], [], 0, 0, 0, at, false; }
-        if data[cursor] == CODEC_LIST_EMPTY {
+        if data[cursor] == signal::CODEC_LIST_EMPTY {
             cursor += 1;
         } else {
             let decoded_user, user_end, user_ok =

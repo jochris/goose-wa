@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 
 fn main() {
     var client, client_ok =
@@ -13,7 +14,7 @@ fn main() {
     let result, send_ok = client.wa_client_send_text("628123", "test");
     assert(!send_ok);
     assert(result.ack_error == 0);
-    let group = goose_wa::new_group_jid("123");
+    let group = signal::new_group_jid("123");
     let group_result, group_ok =
         client.wa_client_send_group_text(group, "test");
     assert(!group_ok);
@@ -25,7 +26,7 @@ fn main() {
     let event, event_ok = client.wa_client_next_event(10);
     assert(!event_ok);
     assert(event.kind == goose_wa::EventKind.Unknown);
-    let pn = goose_wa::new_user_jid("628123456789");
+    let pn = signal::new_user_jid("628123456789");
     let resolved, resolved_ok = client.wa_client_resolve_pn(pn);
-    assert(!resolved_ok || resolved.server == goose_wa::SERVER_HIDDEN);
+    assert(!resolved_ok || resolved.server == signal::SERVER_HIDDEN);
 }

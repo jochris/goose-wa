@@ -1,4 +1,5 @@
 import goose_wa from "../";
+import signal from "jochris/signal@df84044ee76756ef89c6d79acf68b3a5e97b109e";
 import os;
 
 fn pair_with_qr(identity_path: u8[:]) {
@@ -68,7 +69,7 @@ fn main() {
         return;
     }
     var device, device_ok =
-        goose_wa::load_or_create_device_identity(identity_path);
+        signal::load_or_create_device_identity(identity_path);
     if !device_ok {
         print("failed to load or create device identity");
         exit(1);
@@ -106,13 +107,13 @@ fn main() {
                 print("receive failed: ", session.error);
                 break;
             }
-            print("recv: ", goose_wa::node_describe(tree, 0));
-            let tag = goose_wa::node_tag(tree, 0);
+            print("recv: ", signal::node_describe(tree, 0));
+            let tag = signal::node_tag(tree, 0);
             if tag == "notification" && pairing.active {
                 if goose_wa::handle_code_pair_notification(
                     transport, session, device, pairing, tree) {
                     print("companion_finish sent");
-                    goose_wa::save_device_identity(identity_path, device);
+                    signal::save_device_identity(identity_path, device);
                 } else {
                     print("code pair notification handling failed: ",
                           session.error);
@@ -120,11 +121,11 @@ fn main() {
             }
             if tag == "iq" {
                 let pair_success =
-                    goose_wa::node_child(tree, 0, "pair-success");
+                    signal::node_child(tree, 0, "pair-success");
                 if pair_success >= 0 {
                     if goose_wa::handle_pair_success(
                         transport, session, device, tree) {
-                        goose_wa::save_device_identity(
+                        signal::save_device_identity(
                             identity_path, device);
                         print("pair-success confirmed, jid user ",
                               device.jid_user, " device ",
@@ -141,11 +142,11 @@ fn main() {
                     print("ping answered");
                 }
                 let pair_device =
-                    goose_wa::node_child(tree, 0, "pair-device");
+                    signal::node_child(tree, 0, "pair-device");
                 if pair_device >= 0 {
                     goose_wa::ack_pair_device(transport, session, tree);
                     print("pair-device refs received: ",
-                          goose_wa::node_children(tree, pair_device).len);
+                          signal::node_children(tree, pair_device).len);
                 }
             }
             if tag == "success" {
@@ -160,7 +161,7 @@ fn main() {
             }
             if tag == "failure" {
                 let reason, reason_ok =
-                    goose_wa::node_attribute(tree, 0, "reason");
+                    signal::node_attribute(tree, 0, "reason");
                 print("login failure reason=", reason, " ok=", reason_ok);
                 break;
             }
